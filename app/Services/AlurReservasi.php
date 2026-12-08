@@ -179,6 +179,11 @@ class AlurReservasi
     /** Admin menandai DP sudah dibayar (reservasi manual / telepon). */
     public function tandaiBayar(Reservation $r, string $admin, string $metode, ?string $nama, ?string $bank, ?UploadedFile $bukti): void
     {
+        // cek status dulu supaya data pembayaran tidak tertimpa pada reservasi yang sudah disetujui/dibatalkan
+        if (! in_array($r->status, [Reservation::MENUNGGU_VERIFIKASI, Reservation::MENUNGGU_PEMBAYARAN], true)) {
+            throw ValidationException::withMessages(['status' => 'Reservasi ini tidak sedang menunggu pembayaran.']);
+        }
+
         $data = ['metode_bayar' => $metode === 'tunai' ? 'tunai' : 'transfer_bank', 'nama_pengirim' => $nama, 'bank_pengirim' => $bank, 'dp_dibayar_at' => now()];
         if ($bukti) {
             $data['bukti_path'] = GambarUpload::simpan($bukti, 'bukti', 'bukti-' . $r->id);
@@ -229,6 +234,10 @@ class AlurReservasi
 
     public function konfirmasiLunas(Reservation $r): void
     {
+        if (! in_array($r->status, [Reservation::DISETUJUI, Reservation::SELESAI], true)) {
+            throw ValidationException::withMessages(['status' => 'Pelunasan hanya untuk reservasi yang sudah disetujui.']);
+        }
+
         $r->update(['is_lunas' => true, 'lunas_at' => $r->lunas_at ?? now()]);
     }
 }

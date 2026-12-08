@@ -117,6 +117,9 @@ class ReservasiController extends Controller
         ]);
 
         $service = Service::findOrFail($data['service_id']);
+        if (! $service->cocokUntuk($data['jenis_hewan'])) {
+            return back()->withInput()->withErrors(['service_id' => 'Paket ini bukan untuk ' . $data['jenis_hewan'] . '.'], 'manual');
+        }
         if ($service->isGrooming() && empty($data['jam'])) {
             return back()->withInput()->withErrors(['jam' => 'Pilih jam grooming.'], 'manual');
         }

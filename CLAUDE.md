@@ -63,7 +63,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 ## 5. Hugo Petshop — Project Architecture & Non-Negotiable Rules
 
 ### Tech Stack & Design System
-- **Stack:** Laravel 11, MySQL, Blade, Tailwind CSS v3, Alpine.js, `barryvdh/laravel-dompdf`, and `.xlsx` Excel export.
+- **Stack:** Laravel 13, MySQL, Blade, Tailwind CSS v3, Alpine.js, `barryvdh/laravel-dompdf`, and `.xlsx` Excel export.
 - **Visual Reference:** Match the approved Figma mockups stored in `docs/mockups/` 1:1.
 - **Color Palette:** Warm cream background `#FAF7F2`, white cards/sidebar `#FFFFFF` with border `#E7E5E4` (`rounded-2xl`), primary dark `#18181B`, and warm amber-yellow accent `#F59E0B`.
 - **Language:** Indonesian across all UI labels and copy (English terms only for established titles like *Healthy Report Card*, *Pet Hotel*, *Grooming*).

@@ -62,7 +62,7 @@
                     <a href="{{ route('dashboard.reservasi.create', ['pet' => $pet->id]) }}" class="btn-kuning w-full py-3">Buat reservasi untuk {{ $pet->nama_hewan }} <x-ikon nama="kalender-tambah"/></a>
                     <div class="mt-3 grid grid-cols-2 gap-2">
                         <button type="button" @click.stop="modal = 'edit-{{ $pet->id }}'" class="btn-garis">Edit</button>
-                        <form method="POST" action="{{ route('dashboard.pets.destroy', $pet) }}" onsubmit="return confirm('Hapus {{ $pet->nama_hewan }} dari Anabul Saya?')">
+                        <form method="POST" action="{{ route('dashboard.pets.destroy', $pet) }}" onsubmit="return confirm(@js('Hapus ' . $pet->nama_hewan . ' dari Anabul Saya?'))">
                             @csrf @method('DELETE')
                             <button class="btn-merah w-full">Hapus</button>
                         </form>

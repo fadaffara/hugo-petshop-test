@@ -177,16 +177,19 @@ export default function daftarKomponen(Alpine) {
             this.tanggal = t; this.jam = null; this.slot = []; this.slotGalat = ''; this.slotMemuat = true;
             try {
                 const d = await mintaJson(cfg.url.slot, { params: { tanggal: t } });
+                if (this.tanggal !== t) return; // tanggal sudah diganti: jawaban lama diabaikan
                 this.slot = d.slot; this.slotTutup = d.tutup; this.slotAlasan = d.alasan || '';
-            } catch (e) { this.slotGalat = e.message; }
+            } catch (e) { if (this.tanggal !== t) return; this.slotGalat = e.message; }
             this.slotMemuat = false;
         },
 
         async muatMalam() {
             if (!this.pet) return;
+            const jenis = this.pet.jenis;
             this.malamMemuat = true; this.malamGalat = '';
             try {
-                const d = await mintaJson(cfg.url.kandang, { params: { jenis: this.pet.jenis, dari: this.hariMulai, hari: 14 } });
+                const d = await mintaJson(cfg.url.kandang, { params: { jenis, dari: this.hariMulai, hari: 14 } });
+                if (this.pet?.jenis !== jenis) return; // anabul sudah diganti: kuota kandang jenis lama diabaikan
                 const m = { ...this.malam };
                 d.malam.forEach((x) => { m[x.tanggal] = x; });
                 this.malam = m;
@@ -313,8 +316,13 @@ export default function daftarKomponen(Alpine) {
         },
         async muatSlot() {
             if (!this.tanggal) return;
+            const t = this.tanggal;
             this.slotMemuat = true; this.slotGalat = ''; this.jam = null;
-            try { this.slot = (await mintaJson(cfg.url.slot, { params: { tanggal: this.tanggal } })).slot; } catch (e) { this.slotGalat = e.message; }
+            try {
+                const slot = (await mintaJson(cfg.url.slot, { params: { tanggal: t } })).slot;
+                if (this.tanggal !== t) return; // tanggal sudah diganti: jawaban lama diabaikan
+                this.slot = slot;
+            } catch (e) { if (this.tanggal !== t) return; this.slotGalat = e.message; }
             this.slotMemuat = false;
         },
         async muatMalam() {
@@ -354,8 +362,13 @@ export default function daftarKomponen(Alpine) {
         get valid() { return this.dari && this.sampai && this.dari <= this.sampai && (this.grooming || this.petHotel); },
         async hitung() {
             if (!this.valid) { this.jumlah = null; this.galat = !this.grooming && !this.petHotel ? 'Pilih minimal satu kategori.' : ''; return; }
+            const minta = this.params;
             this.memuat = true; this.galat = '';
-            try { this.jumlah = (await mintaJson(cfg.url.hitung + '?' + this.params)).jumlah; } catch (e) { this.galat = e.message; this.jumlah = null; }
+            let jumlah = null; let galat = '';
+            try { jumlah = (await mintaJson(cfg.url.hitung + '?' + minta)).jumlah; } catch (e) { galat = e.message; }
+            // abaikan jawaban lama bila rentang/kategori sudah diganti saat request berjalan
+            if (minta !== this.params) return;
+            this.jumlah = jumlah; this.galat = galat;
             this.memuat = false;
         },
         unduh(jenis) { if (this.valid) window.location.href = (jenis === 'pdf' ? cfg.url.pdf : cfg.url.xlsx) + '?' + this.params; },

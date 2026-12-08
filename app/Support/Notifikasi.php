@@ -79,7 +79,7 @@ class Notifikasi
     {
         self::kirim(self::pelanggan($r), new PemberitahuanHugo(
             'Bukti bayar ' . $r->nomor() . ' ditolak',
-            'Alasan: ' . ($r->catatan_tolak_bukti ?: $r->alasan_tolak_bukti) . '. Silakan upload ulang sebelum ' . $r->batas_bayar_at?->format('d/m H.i') . '.',
+            'Alasan: ' . rtrim($r->catatan_tolak_bukti ?: $r->alasan_tolak_bukti, '. ') . '. Silakan upload ulang sebelum ' . $r->batas_bayar_at?->format('d/m H.i') . '.',
             self::urlPelanggan($r), 'bahaya',
         ));
     }
