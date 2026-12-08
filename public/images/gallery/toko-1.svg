@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-label="Ilustrasi tampak depan toko Hugo Petshop">
+  <rect width="800" height="600" fill="#FFEDD5"/>
+  <circle cx="110" cy="100" r="50" fill="#FED7AA"/>
+  <rect x="0" y="500" width="800" height="100" fill="#D6D3D1"/>
+  <rect x="0" y="500" width="800" height="10" fill="#A8A29E"/>
+  <rect x="120" y="140" width="560" height="360" fill="#FAF7F2"/>
+  <rect x="120" y="140" width="560" height="70" fill="#18181B"/>
+  <text x="400" y="187" text-anchor="middle" font-family="Arial, sans-serif" font-weight="800" font-size="34" letter-spacing="4" fill="#F59E0B">HUGO PETSHOP</text>
+  <g>
+    <path d="M110 210h580v40H110z" fill="#F59E0B"/>
+    <g fill="#FFFFFF"><path d="M110 210h58v40h-58zM226 210h58v40h-58zM342 210h58v40h-58zM458 210h58v40h-58zM574 210h58v40h-58z"/></g>
+    <g fill="#F59E0B"><path d="M110 250q29 26 58 0zM226 250q29 26 58 0zM342 250q29 26 58 0zM458 250q29 26 58 0zM574 250q29 26 58 0z"/></g>
+    <g fill="#FFFFFF"><path d="M168 250q29 26 58 0zM284 250q29 26 58 0zM400 250q29 26 58 0zM516 250q29 26 58 0zM632 250q29 26 58 0z"/></g>
+  </g>
+  <rect x="160" y="300" width="230" height="170" rx="8" fill="#BAE6FD"/>
+  <path d="M160 430l60-50 50 40 40-30 80 60v20H160z" fill="#7DD3FC"/>
+  <g fill="#F59E0B"><ellipse cx="225" cy="340" rx="10" ry="13"/><ellipse cx="250" cy="328" rx="10" ry="13"/><ellipse cx="275" cy="328" rx="10" ry="13"/><ellipse cx="300" cy="340" rx="10" ry="13"/><path d="M262 350c-18 0-34 16-34 30 0 9 7 13 15 13 6 0 11-3 19-3s13 3 19 3c8 0 15-4 15-13 0-14-16-30-34-30z"/></g>
+  <rect x="440" y="300" width="160" height="200" rx="8" fill="#78350F"/>
+  <rect x="455" y="315" width="130" height="90" rx="6" fill="#BAE6FD"/>
+  <circle cx="575" cy="420" r="7" fill="#FCD34D"/>
+  <rect x="470" y="440" width="100" height="26" rx="4" fill="#FAF7F2"/>
+  <text x="520" y="459" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="16" fill="#18181B">BUKA</text>
+  <g transform="translate(70 400)"><path d="M0 100h60l-8-70H8z" fill="#B45309"/><circle cx="30" cy="10" r="34" fill="#22C55E"/><circle cx="12" cy="-12" r="22" fill="#16A34A"/></g>
+  <g transform="translate(680 400)"><path d="M0 100h60l-8-70H8z" fill="#B45309"/><circle cx="30" cy="10" r="34" fill="#22C55E"/><circle cx="48" cy="-12" r="22" fill="#16A34A"/></g>
+</svg>
