@@ -10,12 +10,14 @@ return new class extends Migration
     {
         Schema::create('galleries', function (Blueprint $table) {
             $table->id();
-            $table->enum('kategori', ['Grooming', 'Pet Hotel', 'Toko']);
-            $table->string('judul');
-            $table->string('image_path');
+            $table->enum('kategori', ['grooming', 'pet_hotel', 'toko']);
+            $table->string('judul', 120);
+            $table->string('image_path')->nullable(); // kosong = placeholder SVG
+            $table->boolean('is_published')->default(true);
+            $table->unsignedSmallInteger('urutan')->default(0);
             $table->timestamps();
 
-            $table->index('kategori');
+            $table->index(['kategori', 'is_published']);
         });
     }
 

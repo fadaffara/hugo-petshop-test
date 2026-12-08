@@ -67,7 +67,7 @@ class ProfileController extends Controller
             'password.current_password' => 'Kata sandi salah.',
         ]);
 
-        if ($user->reservations()->berjalan()->exists()) {
+        if ($user->reservations()->aktif()->exists()) {
             return back()->with('galat', 'Akun belum bisa dihapus karena masih ada reservasi yang berjalan.');
         }
 

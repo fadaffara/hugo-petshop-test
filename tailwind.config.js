@@ -5,26 +5,26 @@ import forms from '@tailwindcss/forms';
 export default {
     content: [
         './vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php',
-        './storage/framework/views/*.php',
         './resources/views/**/*.blade.php',
         './resources/js/**/*.js',
+        './app/**/*.php',
     ],
 
     theme: {
         extend: {
             colors: {
-                // Palet "mandi busa": aqua pucat, teal laguna, pink bantalan kaki, kuning mentega
-                bubble: { DEFAULT: '#E4F3F0', 50: '#F4FAF8', 200: '#CFE9E4' },
-                lagoon: { DEFAULT: '#0F4C5C', 100: '#D5E6EA', 600: '#176074', 700: '#0B3944' },
-                ink: '#10262B',
-                pawpad: { DEFAULT: '#CF3160', dark: '#A9244C', soft: '#FBDDE5' },
-                butter: { DEFAULT: '#FFE9A8', deep: '#F4C95D' },
-                // Tema dashboard (admin & pelanggan): latar krem hangat. Hitam = zinc-900 (#18181B), aksen = amber-500 (#F59E0B)
-                cream: { DEFAULT: '#FAF7F2', 100: '#F4EFE6', 200: '#EAE3D6' },
+                // Palet Hugo Petshop: krem hangat, putih, hitam #18181B, aksen kuning-oranye #F59E0B
+                cream: { DEFAULT: '#FAF7F2', 50: '#FFFCF7', 100: '#F4EFE6', 200: '#EAE3D6', 300: '#DCD3C3' },
+                ink: { DEFAULT: '#18181B', soft: '#3F3F46' },
+                hugo: { DEFAULT: '#F59E0B', soft: '#FEF3C7', muda: '#FDE68A', tua: '#B45309' },
+                garis: '#E7E5E4',
             },
             fontFamily: {
-                sans: ['"Plus Jakarta Sans"', ...defaultTheme.fontFamily.sans],
-                display: ['"Bricolage Grotesque"', ...defaultTheme.fontFamily.sans],
+                sans: ['Outfit', ...defaultTheme.fontFamily.sans],
+                display: ['"Bricolage Grotesque"', 'Outfit', ...defaultTheme.fontFamily.sans],
+            },
+            boxShadow: {
+                kartu: '0 1px 2px rgba(24,24,27,.04), 0 8px 24px -12px rgba(24,24,27,.12)',
             },
         },
     },

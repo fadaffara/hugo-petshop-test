@@ -4,50 +4,89 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
+/**
+ * Reservasi Grooming & Pet Hotel. Nama & no. HP pemilik serta data hewan disalin ke record ini,
+ * sehingga reservasi online maupun manual selalu lengkap walau profil berubah/dihapus.
+ * Kolom user_id & pet_id ditambahkan di 2025_02_01_000003 (setelah tabel pets ada).
+ */
 return new class extends Migration
 {
     public function up(): void
     {
         Schema::create('reservations', function (Blueprint $table) {
             $table->id();
-            $table->string('kode_booking', 20)->unique();
             $table->foreignId('service_id')->constrained('services')->restrictOnDelete();
+            $table->enum('sumber', ['online', 'manual'])->default('online');
+            $table->enum('kanal_manual', ['datang', 'telepon'])->nullable();
 
-            // Data pemilik & hewan
-            $table->string('nama_pemilik');
-            $table->string('no_wa', 20);
-            $table->string('nama_hewan');
-            $table->string('jenis_hewan', 20); // kucing | anjing
-            $table->string('ras')->nullable();
-            $table->string('umur_berat', 100)->nullable();
-            $table->json('keluhan_tags')->nullable(); // contoh: ["kutu","jamur","bulu kusut"]
-            $table->text('catatan_keluhan')->nullable();
-            $table->string('status_vaksin', 30)->default('tidak_tahu'); // lengkap | belum_lengkap | belum_vaksin | tidak_tahu
-            $table->text('catatan_groomer')->nullable(); // pesan khusus dari pelanggan untuk groomer/petugas
+            // Pemilik
+            $table->string('nama_pemilik', 100);
+            $table->string('no_hp_pemilik', 20);
+            $table->string('email_pemilik')->nullable();
 
-            // Jadwal
-            // Grooming  : tanggal_mulai + jam_slot
-            // Penitipan : tanggal_mulai (check-in) + tanggal_selesai (check-out), dihitung per malam
-            $table->date('tanggal_mulai');
-            $table->time('jam_slot')->nullable();
-            $table->date('tanggal_selesai')->nullable();
-            $table->unsignedSmallInteger('jumlah_malam')->default(1);
+            // Hewan (salinan saat reservasi)
+            $table->string('nama_hewan', 80);
+            $table->enum('jenis_hewan', ['kucing', 'anjing']);
+            $table->enum('jenis_kelamin', ['jantan', 'betina'])->nullable();
+            $table->string('ras', 100)->nullable();
+            $table->string('umur', 50)->nullable();
+            $table->decimal('berat_kg', 5, 2);
+            $table->enum('status_vaksin', ['sudah_vaksin', 'belum_vaksin', 'tidak_tahu'])->default('tidak_tahu');
+            $table->enum('ukuran', ['small', 'medium', 'large', 'kucing'])->nullable();
 
-            // Pembayaran manual
-            $table->unsignedInteger('total_biaya')->default(0);
-            $table->unsignedInteger('nominal_dp')->default(50000);
-            $table->unsignedInteger('sisa_tagihan')->default(0);
-            $table->boolean('is_paid')->default(false); // pelunasan sisa tagihan
+            // Jadwal: grooming = tanggal + jam; pet hotel = tanggal (check-in) .. tanggal_checkout + jam_checkout
+            $table->date('tanggal');
+            $table->time('jam')->nullable();
+            $table->date('tanggal_checkout')->nullable();
+            $table->time('jam_checkout')->nullable();
+            $table->unsignedSmallInteger('jumlah_hari')->default(1);
 
-            $table->enum('status', ['pending_dp', 'confirmed', 'in_progress', 'completed', 'cancelled'])
-                ->default('pending_dp');
-            $table->timestamp('dp_expires_at')->nullable();
+            // Biaya
+            $table->unsignedInteger('harga_satuan');
+            $table->unsignedInteger('total_biaya');
+            $table->unsignedTinyInteger('dp_persen');
+            $table->unsignedInteger('nominal_dp');
+            $table->unsignedInteger('sisa_bayar');
+
+            // Pembayaran
+            $table->enum('opsi_bayar', ['dp', 'lunas'])->default('dp');
+            $table->enum('metode_bayar', ['qris', 'transfer_bank', 'tunai'])->nullable();
+            $table->string('bukti_path')->nullable();
+            $table->timestamp('bukti_uploaded_at')->nullable();
+            $table->string('nama_pengirim', 100)->nullable();
+            $table->string('bank_pengirim', 60)->nullable();
+            $table->timestamp('batas_bayar_at')->nullable();
+            $table->timestamp('dp_dibayar_at')->nullable();
+            $table->boolean('is_lunas')->default(false);
+            $table->timestamp('lunas_at')->nullable();
+            $table->enum('status_refund', ['none', 'perlu_refund_manual', 'selesai_refund'])->default('none');
+            $table->string('alasan_tolak_bukti')->nullable();
+            $table->text('catatan_tolak_bukti')->nullable();
+            $table->timestamp('ditolak_at')->nullable();
+
+            // Status
+            $table->enum('status', ['menunggu_pembayaran', 'menunggu_verifikasi', 'disetujui', 'selesai', 'dibatalkan'])
+                ->default('menunggu_pembayaran');
+            $table->timestamp('disetujui_at')->nullable();
+            $table->string('disetujui_oleh', 100)->nullable();
+            $table->timestamp('selesai_at')->nullable();
+            $table->timestamp('dibatalkan_at')->nullable();
+            $table->enum('dibatalkan_oleh', ['admin', 'sistem', 'pelanggan'])->nullable();
+            $table->text('alasan_batal')->nullable();
+
+            // Skrining awal
+            $table->boolean('kondisi_sehat')->default(true);
+            $table->boolean('vaksin_valid')->default(true);
+            $table->boolean('ada_kutu')->default(false);
+            $table->boolean('galak_agresif')->default(false);
+            $table->text('catatan_pemilik')->nullable();
+            $table->boolean('perlu_pertimbangan')->default(false);
 
             $table->timestamps();
 
-            $table->index(['status', 'dp_expires_at']);
-            $table->index(['tanggal_mulai', 'jam_slot']);
-            $table->index(['tanggal_mulai', 'tanggal_selesai']);
+            $table->index(['status', 'batas_bayar_at']);
+            $table->index(['tanggal', 'jam']);
+            $table->index(['tanggal', 'tanggal_checkout']);
         });
     }
 

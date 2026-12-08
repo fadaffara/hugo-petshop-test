@@ -5,11 +5,10 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Pengecualian jadwal per tanggal (halaman Jadwal & Kuota):
- *  - jam_slot NULL + tutup = 1   : seluruh tanggal ditutup (libur). Grooming tidak bisa dipesan,
- *                                  Pet Hotel tidak bisa check-in atau check-out di tanggal itu.
- *  - jam_slot terisi            : satu slot grooming pada tanggal itu ditutup (tutup = 1)
- *                                  dan/atau kuotanya diganti (kapasitas) khusus tanggal itu.
+ * Penutupan & override jadwal:
+ *  - tutup tanggal      : layanan grooming/pet_hotel/both, jam & jenis_hewan null, tutup = true
+ *  - sel grooming       : layanan grooming, jam diisi  -> tutup dan/atau kuota khusus
+ *  - sel pet hotel      : layanan pet_hotel, jenis_hewan diisi -> tutup dan/atau kuota khusus
  */
 return new class extends Migration
 {
@@ -18,13 +17,15 @@ return new class extends Migration
         Schema::create('schedule_closures', function (Blueprint $table) {
             $table->id();
             $table->date('tanggal');
-            $table->time('jam_slot')->nullable();
+            $table->enum('layanan', ['grooming', 'pet_hotel', 'both']);
+            $table->time('jam')->nullable();
+            $table->enum('jenis_hewan', ['kucing', 'anjing'])->nullable();
             $table->boolean('tutup')->default(false);
-            $table->unsignedSmallInteger('kapasitas')->nullable();
-            $table->string('catatan', 150)->nullable();
+            $table->unsignedSmallInteger('kuota')->nullable();
+            $table->string('alasan', 150)->nullable();
             $table->timestamps();
 
-            $table->index(['tanggal', 'jam_slot']);
+            $table->index(['tanggal', 'layanan']);
         });
     }
 

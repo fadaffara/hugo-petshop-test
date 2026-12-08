@@ -5,8 +5,8 @@ namespace App\Support;
 use App\Models\Setting;
 
 /**
- * Profil toko dan aturan pembayaran DP. Nilai dari halaman Admin > Pengaturan (tabel settings),
- * dengan cadangan dari config/hugo.php bila belum pernah diubah.
+ * Profil toko & aturan pembayaran. Nilai dari Admin > Pengaturan (tabel settings),
+ * dengan cadangan config/hugo.php.
  */
 class Toko
 {
@@ -20,7 +20,6 @@ class Toko
         return (string) Setting::ambil(Setting::TOKO_ALAMAT, config('hugo.alamat'));
     }
 
-    /** Nomor telepon/WhatsApp untuk ditampilkan, mis. "0812 8666 1860". */
     public static function telepon(): string
     {
         return (string) Setting::ambil(Setting::TOKO_TELEPON, config('hugo.telepon'));
@@ -36,24 +35,23 @@ class Toko
         return (string) Setting::ambil(Setting::TOKO_JAM_BUKA, config('hugo.jam_buka'));
     }
 
-    /** Besaran DP dalam persen (10-100). Default 50%. */
+    /** Persentase DP global (0-100). Default 50. */
     public static function dpPersen(): int
     {
         $n = (int) Setting::ambil(Setting::DP_PERSEN, (string) config('hugo.dp.persen', 50));
 
-        return max(10, min(100, $n));
+        return max(0, min(100, $n));
     }
 
-    /** Batas waktu bayar DP dalam jam (1-24). Default 1 jam. */
-    public static function dpBatasJam(): int
+    /** Batas waktu bayar (jam). Default 1. */
+    public static function batasBayarJam(): int
     {
         $n = (int) Setting::ambil(Setting::DP_BATAS_JAM, (string) config('hugo.dp.batas_jam', 1));
 
-        return max(1, min(24, $n));
+        return max(1, min(48, $n));
     }
 
-    /** Batalkan otomatis reservasi tanpa bukti DP yang lewat batas bayar. Default aktif. */
-    public static function dpBatalOtomatis(): bool
+    public static function batalOtomatis(): bool
     {
         return Setting::ambil(Setting::DP_BATAL_OTOMATIS, '1') === '1';
     }
@@ -68,14 +66,38 @@ class Toko
         ];
     }
 
-    public static function qrisUrl(): ?string
+    public static function rekeningTeks(): string
     {
-        return GambarUpload::url(Setting::ambil(Setting::QRIS_PATH));
+        $r = self::rekening();
+
+        return "{$r['bank']} · {$r['nomor']} · a.n. {$r['atas_nama']}";
     }
 
-    /** Tautan resmi toko (Google Maps, Shopee, TikTok, Grab). */
+    public static function qrisPath(): ?string
+    {
+        return Setting::ambil(Setting::QRIS_PATH);
+    }
+
+    public static function qrisUrl(): ?string
+    {
+        return GambarUpload::url(self::qrisPath());
+    }
+
+    public static function notifAktif(string $kunci, bool $default = true): bool
+    {
+        return Setting::ambil($kunci, $default ? '1' : '0') === '1';
+    }
+
     public static function tautan(string $kunci): ?string
     {
         return config("hugo.tautan.{$kunci}");
+    }
+
+    /** Tautan wa.me dengan pesan awal. */
+    public static function wa(?string $pesan = null): string
+    {
+        $url = 'https://wa.me/' . config('hugo.wa_admin');
+
+        return $pesan ? $url . '?text=' . rawurlencode($pesan) : $url;
     }
 }

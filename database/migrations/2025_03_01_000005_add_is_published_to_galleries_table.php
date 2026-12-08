@@ -1,23 +1,18 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 
-/** Toggle "Tampil di landing" pada Galeri Fasilitas. */
+/*
+| USANG (redesign final). Kolom/tabel dari migration ini sudah digabung ke migration create_* yang baru.
+| Sengaja dikosongkan agar `migrate:fresh` tetap jalan. File ini aman dihapus.
+*/
 return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('galleries', function (Blueprint $table) {
-            $table->boolean('is_published')->default(true)->after('image_path');
-        });
     }
 
     public function down(): void
     {
-        Schema::table('galleries', function (Blueprint $table) {
-            $table->dropColumn('is_published');
-        });
     }
 };

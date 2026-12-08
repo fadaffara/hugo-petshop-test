@@ -2,35 +2,26 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Casts\Attribute;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
+use App\Support\GambarUpload;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
 class Testimonial extends Model
 {
-    use HasFactory;
+    protected $fillable = ['nama_pemilik', 'nama_hewan', 'jenis_hewan', 'percakapan', 'foto_path', 'is_published', 'urutan'];
 
-    protected $fillable = [
-        'nama_pemilik',
-        'nama_hewan',
-        'jenis_hewan',
-        'pesan_pelanggan',
-        'balasan_admin',
-        'foto_path',
-    ];
-
-    protected function fotoUrl(): Attribute
+    protected function casts(): array
     {
-        return Attribute::get(function () {
-            if (empty($this->foto_path)) {
-                return null;
-            }
+        return ['percakapan' => 'array', 'is_published' => 'boolean'];
+    }
 
-            return Str::startsWith($this->foto_path, ['http://', 'https://'])
-                ? $this->foto_path
-                : Storage::disk('public')->url($this->foto_path);
-        });
+    public function scopeTampil(Builder $q): Builder
+    {
+        return $q->where('is_published', true)->orderBy('urutan')->orderBy('id');
+    }
+
+    public function fotoUrl(): ?string
+    {
+        return GambarUpload::url($this->foto_path);
     }
 }

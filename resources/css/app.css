@@ -2,7 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Alpine: sembunyikan elemen x-cloak sampai Alpine siap */
 [x-cloak] {
     display: none !important;
 }
@@ -11,4 +10,45 @@
     html {
         scroll-behavior: smooth;
     }
+}
+
+@layer base {
+    body {
+        @apply bg-cream font-sans text-ink antialiased;
+    }
+    h1, h2, h3 {
+        @apply tracking-tight;
+    }
+    :focus-visible {
+        @apply outline-none ring-2 ring-hugo ring-offset-2 ring-offset-cream;
+    }
+}
+
+@layer components {
+    /* Tombol */
+    .btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50; }
+    .btn-kuning { @apply btn bg-hugo text-ink hover:bg-amber-400; }
+    .btn-hitam { @apply btn bg-ink text-white hover:bg-zinc-700; }
+    .btn-garis { @apply btn border border-ink bg-white text-ink hover:bg-cream-100; }
+    .btn-merah { @apply btn border border-rose-700 bg-white text-rose-700 hover:bg-rose-50; }
+    .btn-kecil { @apply px-3.5 py-1.5 text-xs; }
+
+    /* Kartu & form */
+    .kartu { @apply rounded-2xl border border-garis bg-white; }
+    .label { @apply mb-1.5 block text-sm font-semibold text-ink; }
+    .label-kecil { @apply text-[11px] font-bold uppercase tracking-[0.14em] text-stone-400; }
+    .input { @apply block w-full rounded-xl border-garis bg-white px-4 py-2.5 text-sm text-ink placeholder:text-stone-400 focus:border-ink focus:ring-ink; }
+    .input-galat { @apply border-rose-600 focus:border-rose-600 focus:ring-rose-600; }
+    .galat { @apply mt-1 text-xs font-medium text-rose-700; }
+
+    /* Pil pilihan (Ya/Tidak, Anjing/Kucing) */
+    .pil { @apply inline-flex cursor-pointer items-center justify-center rounded-full border border-garis bg-white px-4 py-2 text-sm font-semibold text-ink transition hover:border-ink; }
+    .pil-aktif { @apply border-ink bg-ink text-white; }
+
+    /* Badge status */
+    .badge { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold; }
+    .badge::before { content: ''; @apply h-1.5 w-1.5 rounded-full bg-current; }
+    .badge-tanpa-titik::before { display: none; }
+
+    .tabel-kepala { @apply bg-cream-100 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-stone-500; }
 }

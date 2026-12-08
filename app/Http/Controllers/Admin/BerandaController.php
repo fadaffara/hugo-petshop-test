@@ -4,87 +4,52 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Reservation;
-use App\Models\ScheduleClosure;
-use App\Models\ScheduleSetting;
 use App\Models\Service;
-use App\Support\Toko;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
+use App\Services\Ketersediaan;
 use Illuminate\View\View;
 
-/** Beranda admin (/admin/dashboard): ringkasan hari ini dan daftar tugas yang perlu dicek. */
 class BerandaController extends Controller
 {
-    public function index(): View
+    public function index(Ketersediaan $k): View
     {
         Reservation::batalkanKedaluwarsa();
 
-        $hariIni = today()->toDateString();
+        $hariIni = Reservation::with('service')
+            ->where(function ($q) {
+                $q->whereDate('tanggal', today())
+                    ->orWhere(fn ($p) => $p->whereDate('tanggal', '<', today())->whereDate('tanggal_checkout', '>=', today()));
+            })
+            ->where('status', '!=', Reservation::DIBATALKAN)
+            ->orderByRaw('jam is null, jam')->get();
 
-        // ---- Perlu dicek
-        $buktiDp = Reservation::query()->with('service')
-            ->where('status', Reservation::STATUS_PENDING_DP)
-            ->whereNotNull('bukti_dp_path')
-            ->orderBy('bukti_dp_uploaded_at')
-            ->get();
+        $buktiPerluCek = Reservation::with('service')->where('status', Reservation::MENUNGGU_VERIFIKASI)->orderBy('bukti_uploaded_at')->get();
+        $belumBayar = Reservation::with('service')->where('status', Reservation::MENUNGGU_PEMBAYARAN)->orderBy('batas_bayar_at')->get();
 
-        $belumBayar = Reservation::query()->with('service')
-            ->where('status', Reservation::STATUS_PENDING_DP)
-            ->whereNull('bukti_dp_path')
-            ->when(Toko::dpBatalOtomatis(), fn (Builder $q) => $q->where('dp_expires_at', '>', now()))
-            ->orderBy('dp_expires_at')
-            ->get();
+        $slot = collect($k->grooming(today())['slot']);
+        $kuotaTotal = $slot->where('tutup', false)->sum('kuota');
+        $sisa = $slot->where('tutup', false)->where('lewat', false)->sum('sisa');
 
-        // Sedang dirawat, atau selesai tetapi rapornya belum dikirim ke pelanggan
-        $raporBelum = Reservation::query()->with(['service', 'treatmentRecord'])
-            ->whereIn('status', [Reservation::STATUS_IN_PROGRESS, Reservation::STATUS_COMPLETED])
-            ->where(fn (Builder $q) => $q->whereDoesntHave('treatmentRecord')
-                ->orWhereHas('treatmentRecord', fn (Builder $t) => $t->whereNull('dikirim_at')))
-            ->orderBy('tanggal_mulai')
-            ->limit(12)
-            ->get();
-
-        // ---- Jadwal hari ini: grooming hari ini, check-in dan check-out Pet Hotel hari ini
-        $jadwal = Reservation::query()->with('service')
-            ->where('status', '<>', Reservation::STATUS_CANCELLED)
-            ->where(fn (Builder $q) => $q->whereDate('tanggal_mulai', $hariIni)
-                ->orWhere(fn (Builder $p) => $p->whereDate('tanggal_selesai', $hariIni)
-                    ->whereRelation('service', 'kategori', Service::KATEGORI_PENITIPAN)))
-            ->get()
-            ->map(fn (Reservation $r) => [
-                'r' => $r,
-                'jam' => $r->isGrooming()
-                    ? substr((string) $r->jam_slot, 0, 5)
-                    : ($r->tanggal_mulai->toDateString() === $hariIni ? 'Check-in' : 'Check-out'),
-                'urut' => $r->isGrooming() ? substr((string) $r->jam_slot, 0, 5) : ($r->tanggal_mulai->toDateString() === $hariIni ? '00:00' : '23:59'),
-            ])
-            ->sortBy('urut')
-            ->values();
+        $reportBelum = Reservation::where('status', Reservation::DISETUJUI)
+            ->where(fn ($q) => $q->whereDate('tanggal', '<=', today()))
+            ->where(fn ($q) => $q->doesntHave('healthReport')->orWhereHas('healthReport', fn ($h) => $h->where('status', 'draft')))
+            ->count();
 
         return view('admin.beranda', [
-            'kpi' => [
-                'bukti' => $buktiDp->count(),
-                'hari_ini' => $jadwal->filter(fn ($j) => $j['r']->tanggal_mulai->toDateString() === $hariIni)->count(),
-                'belum_bayar' => $belumBayar->count(),
-                'kuota' => $this->kuotaHariIni(),
-            ],
-            'jadwal' => $jadwal,
-            'buktiDp' => $buktiDp,
+            'hariIni' => $hariIni,
+            'buktiPerluCek' => $buktiPerluCek,
             'belumBayar' => $belumBayar,
-            'raporBelum' => $raporBelum,
-            'libur' => ScheduleClosure::catatanTutup($hariIni),
+            'kpi' => [
+                'bukti' => $buktiPerluCek->count(),
+                'hari_ini' => $hariIni->count(),
+                'belum_bayar' => $belumBayar->count(),
+                'sisa' => $sisa . '/' . $kuotaTotal,
+            ],
+            'reportBelum' => $reportBelum,
+            'petHotelHariIni' => [
+                'kucing' => $k->petHotel(today(), 1, 'kucing')[today()->toDateString()],
+                'anjing' => $k->petHotel(today(), 1, 'anjing')[today()->toDateString()],
+            ],
+            'adaGrooming' => Service::where('kategori', Service::GROOMING)->exists(),
         ]);
-    }
-
-    /** Sisa/total kuota grooming hari ini (slot yang ditutup tidak dihitung). */
-    private function kuotaHariIni(): array
-    {
-        /** @var Collection<int, array> $slot */
-        $slot = ScheduleSetting::slotGroomingTersedia(today())->reject(fn ($s) => $s['tutup']);
-
-        return [
-            'sisa' => (int) $slot->sum(fn ($s) => max(0, $s['kapasitas'] - $s['terpakai'])),
-            'total' => (int) $slot->sum('kapasitas'),
-        ];
     }
 }

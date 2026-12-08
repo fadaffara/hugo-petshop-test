@@ -12,11 +12,14 @@ return new class extends Migration
             $table->id();
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
             $table->string('nama_hewan', 80);
-            $table->enum('jenis_hewan', ['kucing', 'anjing', 'lainnya']);
+            $table->enum('jenis_hewan', ['kucing', 'anjing']);
+            $table->enum('jenis_kelamin', ['jantan', 'betina']);
             $table->string('ras', 100)->nullable();
-            $table->string('umur_berat', 100)->nullable();
-            $table->enum('status_vaksin', ['sudah', 'belum', 'tidak_tahu'])->default('tidak_tahu');
-            $table->text('catatan_kebiasaan')->nullable(); // contoh: takut suara hair dryer, suka menggigit saat kuku dipotong
+            $table->string('umur', 50)->nullable();
+            $table->decimal('berat_kg', 5, 2);
+            $table->enum('status_vaksin', ['sudah_vaksin', 'belum_vaksin', 'tidak_tahu'])->default('tidak_tahu');
+            $table->text('catatan')->nullable();
+            $table->string('foto_path')->nullable();
             $table->timestamps();
         });
     }

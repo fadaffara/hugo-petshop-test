@@ -35,6 +35,7 @@ class RegisterRequest extends FormRequest
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'no_wa' => ['required', 'regex:/^628\d{8,12}$/'],
             'password' => ['required', 'string', Password::min(8)],
+            'setuju' => ['accepted'],
         ];
     }
 
@@ -43,7 +44,8 @@ class RegisterRequest extends FormRequest
         return PesanValidasi::id() + [
             'email' => 'Format :attribute tidak valid.',
             'email.unique' => 'Email ini sudah terdaftar. Silakan masuk.',
-            'no_wa.regex' => 'Nomor WhatsApp tidak valid. Contoh: 0812 3456 7890.',
+            'no_wa.regex' => 'No. HP tidak valid. Contoh: 0812 3456 7890.',
+            'setuju.accepted' => 'Centang persetujuan Syarat & Ketentuan untuk melanjutkan.',
         ];
     }
 
@@ -52,8 +54,8 @@ class RegisterRequest extends FormRequest
         return [
             'name' => 'Nama',
             'email' => 'Email',
-            'no_wa' => 'Nomor WhatsApp',
-            'password' => 'Kata sandi',
+            'no_wa' => 'No. HP',
+            'password' => 'Password',
         ];
     }
 }

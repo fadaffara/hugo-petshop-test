@@ -5,17 +5,17 @@ namespace App\Console\Commands;
 use App\Models\Reservation;
 use Illuminate\Console\Command;
 
+/** Batalkan reservasi "Menunggu Pembayaran" yang lewat batas bayar (default 1 jam) dan lepas slotnya. */
 class CancelExpiredReservations extends Command
 {
     protected $signature = 'reservations:cancel-expired';
 
-    protected $description = 'Batalkan reservasi pending_dp yang melewati batas transfer DP dan lepas kuotanya';
+    protected $description = 'Batalkan reservasi yang belum dibayar setelah batas waktu bayar';
 
     public function handle(): int
     {
-        $jumlah = Reservation::batalkanKedaluwarsa();
-
-        $this->info("{$jumlah} reservasi kedaluwarsa dibatalkan.");
+        $n = Reservation::batalkanKedaluwarsa();
+        $this->info("{$n} reservasi dibatalkan otomatis.");
 
         return self::SUCCESS;
     }

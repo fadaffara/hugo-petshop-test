@@ -2,141 +2,105 @@
 
 namespace App\Models;
 
-use App\Support\Format;
+use App\Support\GambarUpload;
 use App\Support\Tarif;
+use App\Support\Toko;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Casts\Attribute;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Str;
 
 class Service extends Model
 {
-    use HasFactory;
-
-    public const KATEGORI_GROOMING = 'grooming';
-    public const KATEGORI_PENITIPAN = 'penitipan';
+    public const GROOMING = 'grooming';
+    public const PET_HOTEL = 'pet_hotel';
 
     protected $fillable = [
-        'kategori',
-        'nama_paket',
-        'deskripsi',
-        'fasilitas',
-        'jenis_hewan',
-        'harga',
-        'harga_kecil',
-        'harga_sedang',
-        'harga_besar',
-        'durasi_menit',
-        'is_active',
+        'kategori', 'nama_paket', 'deskripsi', 'jenis_hewan', 'harga',
+        'harga_small', 'harga_medium', 'harga_large', 'harga_kucing',
+        'isi_paket', 'syarat', 'durasi_menit', 'custom_dp_persen', 'foto_path', 'is_active', 'urutan',
     ];
 
     protected function casts(): array
     {
         return [
-            'fasilitas' => 'array',
+            'isi_paket' => 'array',
+            'syarat' => 'array',
             'harga' => 'integer',
-            'harga_kecil' => 'integer',
-            'harga_sedang' => 'integer',
-            'harga_besar' => 'integer',
+            'harga_small' => 'integer',
+            'harga_medium' => 'integer',
+            'harga_large' => 'integer',
+            'harga_kucing' => 'integer',
             'durasi_menit' => 'integer',
+            'custom_dp_persen' => 'integer',
             'is_active' => 'boolean',
         ];
     }
-
-    /* ---------------------------------------------------------------- Relasi */
 
     public function reservations(): HasMany
     {
         return $this->hasMany(Reservation::class);
     }
 
-    /* ---------------------------------------------------------------- Scope */
-
-    public function scopeAktif(Builder $query): Builder
+    public function scopeAktif(Builder $q): Builder
     {
-        return $query->where('is_active', true);
+        return $q->where('is_active', true);
     }
 
-    public function scopeGrooming(Builder $query): Builder
+    public function scopeKategori(Builder $q, string $kategori): Builder
     {
-        return $query->where('kategori', self::KATEGORI_GROOMING);
+        return $q->where('kategori', $kategori)->orderBy('urutan')->orderBy('id');
     }
-
-    public function scopePenitipan(Builder $query): Builder
-    {
-        return $query->where('kategori', self::KATEGORI_PENITIPAN);
-    }
-
-    /** Layanan yang cocok untuk jenis hewan tertentu (termasuk layanan "semua"). */
-    public function scopeUntukHewan(Builder $query, string $jenisHewan): Builder
-    {
-        return $query->whereIn('jenis_hewan', [Str::lower($jenisHewan), 'semua']);
-    }
-
-    /* ---------------------------------------------------------------- Helper */
 
     public function isGrooming(): bool
     {
-        return $this->kategori === self::KATEGORI_GROOMING;
+        return $this->kategori === self::GROOMING;
     }
 
-    public function isPenitipan(): bool
+    public function isPetHotel(): bool
     {
-        return $this->kategori === self::KATEGORI_PENITIPAN;
+        return $this->kategori === self::PET_HOTEL;
     }
 
-    /** Paket ini punya tarif per ukuran (Kecil/Sedang/Besar)? */
-    public function punyaHargaUkuran(): bool
+    public function cocokUntuk(string $jenisHewan): bool
     {
-        return $this->harga_kecil !== null || $this->harga_sedang !== null || $this->harga_besar !== null;
+        return $this->isPetHotel() || $this->jenis_hewan === 'semua' || $this->jenis_hewan === $jenisHewan;
     }
 
-    /**
-     * Harga satuan untuk satu hewan. Grooming: per layanan. Pet Hotel: per hari/malam.
-     * Anjing di paket bertarif ukuran memakai harga sesuai berat; selain itu harga paket.
-     */
-    public function hargaUntuk(?string $jenisHewan, ?float $beratKg): int
+    /** Persentase DP efektif: custom per paket bila diisi, selain itu global. */
+    public function dpPersenEfektif(): int
     {
-        if ($this->punyaHargaUkuran() && $jenisHewan === 'anjing') {
-            $ukuran = Tarif::ukuranAnjing($beratKg);
-            if ($ukuran) {
-                $harga = $this->{Tarif::KOLOM[$ukuran]};
-                if ($harga !== null) {
-                    return (int) $harga;
-                }
-            }
+        return $this->custom_dp_persen !== null ? (int) $this->custom_dp_persen : Toko::dpPersen();
+    }
+
+    /** Harga satuan (grooming per layanan, pet hotel per hari) untuk satu hewan. */
+    public function hargaUntuk(string $jenisHewan, float|string|null $beratKg): int
+    {
+        if ($this->isGrooming()) {
+            return (int) $this->harga;
         }
 
-        return (int) $this->harga;
+        $ukuran = Tarif::ukuran($jenisHewan, $beratKg);
+
+        return (int) ($this->{'harga_' . $ukuran} ?? 0);
     }
 
-    /** Grooming: harga flat. Penitipan: harga per malam x jumlah malam. */
-    public function hitungTotal(int $hargaSatuan, int $jumlahMalam = 1): int
-    {
-        return $this->isPenitipan() ? $hargaSatuan * max(1, $jumlahMalam) : $hargaSatuan;
-    }
-
-    /** Harga terendah yang mungkin (untuk label "mulai dari"). */
     public function hargaMulai(): int
     {
-        return (int) collect([$this->harga, $this->harga_kecil, $this->harga_sedang, $this->harga_besar])->filter(fn ($h) => $h !== null)->min();
+        if ($this->isGrooming()) {
+            return (int) $this->harga;
+        }
+
+        return (int) collect([$this->harga_small, $this->harga_medium, $this->harga_large, $this->harga_kucing])
+            ->filter()->min();
     }
 
-    /**
-     * Rincian tarif per ukuran yang terisi.
-     *
-     * @return array<int, array{ukuran:string,label:string,harga:int}>
-     */
-    public function rincianUkuran(): array
+    /** @return array<int,array{ukuran:string,label:string,harga:int}> */
+    public function tarifPetHotel(): array
     {
-        $label = ['harga_kecil' => 'Kecil · Small (< 4 kg)', 'harga_sedang' => 'Sedang · Medium (4–10 kg)', 'harga_besar' => 'Besar · Large (> 10 kg)'];
         $hasil = [];
-
-        foreach (Tarif::KOLOM as $ukuran => $kolom) {
-            if ($this->{$kolom} !== null) {
-                $hasil[] = ['ukuran' => $ukuran, 'label' => $label[$kolom], 'harga' => (int) $this->{$kolom}];
+        foreach (['small', 'medium', 'large', 'kucing'] as $u) {
+            if ($this->{'harga_' . $u}) {
+                $hasil[] = ['ukuran' => $u, 'label' => Tarif::LABEL_UKURAN[$u], 'harga' => (int) $this->{'harga_' . $u}];
             }
         }
 
@@ -144,13 +108,42 @@ class Service extends Model
     }
 
     /** @return string[] */
-    public function daftarFasilitas(): array
+    public function daftarIsi(): array
     {
-        return array_values(array_filter((array) ($this->fasilitas ?? []), fn ($x) => filled($x)));
+        return array_values(array_filter((array) $this->isi_paket, 'filled'));
     }
 
-    protected function hargaRupiah(): Attribute
+    public function fotoUrl(): ?string
     {
-        return Attribute::get(fn () => Format::rupiah($this->harga));
+        return GambarUpload::url($this->foto_path);
+    }
+
+    public function labelHewan(): string
+    {
+        return match ($this->jenis_hewan) {
+            'anjing' => 'Anjing',
+            'kucing' => 'Kucing',
+            default => 'Anjing & Kucing',
+        };
+    }
+
+    /** Data ringkas untuk form reservasi (JS). */
+    public function untukJs(): array
+    {
+        return [
+            'id' => $this->id,
+            'kategori' => $this->kategori,
+            'nama' => $this->nama_paket,
+            'deskripsi' => $this->deskripsi,
+            'jenis_hewan' => $this->jenis_hewan,
+            'harga' => $this->harga,
+            'harga_small' => $this->harga_small,
+            'harga_medium' => $this->harga_medium,
+            'harga_large' => $this->harga_large,
+            'harga_kucing' => $this->harga_kucing,
+            'durasi' => $this->durasi_menit,
+            'isi' => $this->daftarIsi(),
+            'dp_persen' => $this->dpPersenEfektif(),
+        ];
     }
 }

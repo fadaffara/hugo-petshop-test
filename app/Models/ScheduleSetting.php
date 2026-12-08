@@ -2,210 +2,139 @@
 
 namespace App\Models;
 
-use Carbon\Carbon;
 use Carbon\CarbonInterface;
-use Carbon\CarbonPeriod;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
-use InvalidArgumentException;
+use Throwable;
 
-/**
- * Pengaturan kapasitas.
- *  - tipe slot_grooming : 1 baris = 1 jam slot, `kapasitas` = maks. hewan per slot per hari.
- *  - tipe kuota_kandang : 1 baris = 1 jenis hewan, `kapasitas` = jumlah kandang untuk jenis tsb.
- *
- * Semua method ketersediaan di bawah dihitung langsung dari tabel reservations (real-time),
- * dan selalu memanggil Reservation::batalkanKedaluwarsa() lebih dulu.
- */
+/** Pengaturan jadwal (satu baris). Ambil lewat ScheduleSetting::aktif(). */
 class ScheduleSetting extends Model
 {
-    use HasFactory;
-
-    public const TIPE_SLOT_GROOMING = 'slot_grooming';
-    public const TIPE_KUOTA_KANDANG = 'kuota_kandang';
+    public const HARI = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 0 => 'Minggu'];
 
     protected $fillable = [
-        'tipe',
-        'jam_slot',
-        'jenis_hewan',
-        'kapasitas',
+        'kuota_grooming_per_jam', 'durasi_slot_menit', 'jam_buka', 'istirahat_mulai', 'istirahat_selesai',
+        'last_slot_weekday', 'last_slot_sunday', 'kapasitas_kucing', 'kapasitas_anjing', 'checkin_mulai', 'checkout_batas',
     ];
 
     protected function casts(): array
     {
         return [
-            'kapasitas' => 'integer',
+            'jam_buka' => 'array',
+            'kuota_grooming_per_jam' => 'integer',
+            'durasi_slot_menit' => 'integer',
+            'kapasitas_kucing' => 'integer',
+            'kapasitas_anjing' => 'integer',
         ];
     }
 
-    /* ---------------------------------------------------------------- Scope */
+    private static ?self $cache = null;
 
-    public function scopeSlotGrooming(Builder $query): Builder
+    public static function bawaan(): array
     {
-        return $query->where('tipe', self::TIPE_SLOT_GROOMING);
-    }
-
-    public function scopeKuotaKandang(Builder $query): Builder
-    {
-        return $query->where('tipe', self::TIPE_KUOTA_KANDANG);
-    }
-
-    /* ============================================================ GROOMING */
-
-    /**
-     * Daftar semua slot jam pada satu tanggal beserta sisa kuotanya.
-     * Slot yang jamnya sudah lewat (hari ini / tanggal lampau) ditandai tidak tersedia.
-     *
-     * Tanggal yang ditutup admin (libur) membuat semua slot tutup; pengecualian per slot (Jadwal & Kuota)
-     * bisa menutup satu jam atau mengganti kuotanya khusus tanggal itu.
-     *
-     * @return Collection<int, array{jam_slot:string,kapasitas:int,terpakai:int,sisa:int,tutup:bool,lewat:bool,tersedia:bool}>
-     */
-    public static function slotGroomingTersedia(CarbonInterface|string $tanggal, ?int $kecualiReservasiId = null): Collection
-    {
-        Reservation::batalkanKedaluwarsa();
-
-        $tanggal = Carbon::parse($tanggal)->startOfDay();
-        $liburSeharian = ScheduleClosure::tanggalTutup($tanggal);
-        $pengecualian = ScheduleClosure::slotPadaTanggal($tanggal);
-
-        // [ '09:00' => 2, '10:00' => 1, ... ]
-        $terpakai = Reservation::query()
-            ->menahanKuota()
-            ->grooming()
-            ->when($kecualiReservasiId, fn (Builder $q) => $q->where('id', '<>', $kecualiReservasiId))
-            ->where('tanggal_mulai', $tanggal->toDateString())
-            ->whereNotNull('jam_slot')
-            ->selectRaw('jam_slot, COUNT(*) AS total')
-            ->groupBy('jam_slot')
-            ->pluck('total', 'jam_slot')
-            ->mapWithKeys(fn ($total, $jam) => [substr((string) $jam, 0, 5) => (int) $total]);
-
-        return static::query()
-            ->slotGrooming()
-            ->orderBy('jam_slot')
-            ->get()
-            ->map(function (self $slot) use ($terpakai, $tanggal, $liburSeharian, $pengecualian) {
-                $jam = substr((string) $slot->jam_slot, 0, 5);
-                $khusus = $pengecualian->get($jam);
-                $kapasitas = $khusus?->kapasitas ?? $slot->kapasitas;
-                $tutup = $liburSeharian || (bool) ($khusus?->tutup);
-                $dipakai = $terpakai->get($jam, 0);
-                $sisa = $tutup ? 0 : max(0, $kapasitas - $dipakai);
-                $sudahLewat = Carbon::parse($tanggal->toDateString() . ' ' . $jam)->isPast();
-
-                return [
-                    'jam_slot' => $jam,
-                    'kapasitas' => $kapasitas,
-                    'terpakai' => $dipakai,
-                    'sisa' => $sisa,
-                    'tutup' => $tutup,
-                    'lewat' => $sudahLewat,
-                    'tersedia' => ! $tutup && $sisa > 0 && ! $sudahLewat,
-                ];
-            })
-            ->values();
-    }
-
-    /** Sisa kuota satu slot (0 jika slot tidak terdaftar). */
-    public static function sisaSlotGrooming(CarbonInterface|string $tanggal, string $jamSlot, ?int $kecualiReservasiId = null): int
-    {
-        $slot = static::slotGroomingTersedia($tanggal, $kecualiReservasiId)->firstWhere('jam_slot', substr($jamSlot, 0, 5));
-
-        return $slot['sisa'] ?? 0;
-    }
-
-    /** True jika slot terdaftar, masih punya kuota, dan jamnya belum lewat. */
-    public static function isSlotGroomingTersedia(CarbonInterface|string $tanggal, string $jamSlot, ?int $kecualiReservasiId = null): bool
-    {
-        $slot = static::slotGroomingTersedia($tanggal, $kecualiReservasiId)->firstWhere('jam_slot', substr($jamSlot, 0, 5));
-
-        return (bool) ($slot['tersedia'] ?? false);
-    }
-
-    /* ======================================================== PENITIPAN */
-
-    /** Total kandang untuk satu jenis hewan (0 jika belum diatur). */
-    public static function kapasitasKandang(string $jenisHewan): int
-    {
-        return (int) static::query()
-            ->kuotaKandang()
-            ->where('jenis_hewan', Str::lower($jenisHewan))
-            ->value('kapasitas');
-    }
-
-    /**
-     * Rincian ketersediaan kandang untuk setiap MALAM pada rentang check-in s/d check-out.
-     * Malam check-out tidak dihitung (hewan pulang di hari tsb). Rentang = [check-in, check-out).
-     *
-     * Dihitung per malam, bukan sekadar jumlah booking yang tumpang tindih, supaya booking
-     * yang tidak bersamaan tidak ikut memakan kuota.
-     *
-     * @return Collection<int, array{tanggal:string,kapasitas:int,terpakai:int,sisa:int}>
-     */
-    public static function kuotaKandangPerMalam(
-        string $jenisHewan,
-        CarbonInterface|string $checkIn,
-        CarbonInterface|string $checkOut,
-        ?int $kecualiReservasiId = null,
-    ): Collection {
-        Reservation::batalkanKedaluwarsa();
-
-        $jenisHewan = Str::lower($jenisHewan);
-        $checkIn = Carbon::parse($checkIn)->startOfDay();
-        $checkOut = Carbon::parse($checkOut)->startOfDay();
-
-        if ($checkOut->lte($checkIn)) {
-            throw new InvalidArgumentException('Tanggal check-out harus setelah tanggal check-in.');
+        $jam = [];
+        foreach (self::HARI as $n => $_) {
+            $jam[(string) $n] = ['buka' => true, 'mulai' => '09:00', 'selesai' => $n === 0 ? '17:00' : '20:00'];
         }
 
-        $kapasitas = static::kapasitasKandang($jenisHewan);
-
-        $menginap = Reservation::query()
-            ->menahanKuota()
-            ->penitipan()
-            ->where('jenis_hewan', $jenisHewan)
-            ->when($kecualiReservasiId, fn (Builder $q) => $q->where('id', '<>', $kecualiReservasiId))
-            ->tumpangTindihPenitipan($checkIn, $checkOut)
-            ->get(['id', 'tanggal_mulai', 'tanggal_selesai']);
-
-        // Daftar malam: check-in ... (check-out - 1 hari)
-        return collect(CarbonPeriod::create($checkIn, $checkOut->copy()->subDay()))
-            ->map(function (CarbonInterface $malam) use ($menginap, $kapasitas) {
-                $terpakai = $menginap
-                    ->filter(fn (Reservation $r) => $r->tanggal_mulai->lte($malam) && $r->tanggal_selesai->gt($malam))
-                    ->count();
-
-                return [
-                    'tanggal' => $malam->toDateString(),
-                    'kapasitas' => $kapasitas,
-                    'terpakai' => $terpakai,
-                    'sisa' => max(0, $kapasitas - $terpakai),
-                ];
-            })
-            ->values();
+        return [
+            'kuota_grooming_per_jam' => 4,
+            'durasi_slot_menit' => 60,
+            'jam_buka' => $jam,
+            'istirahat_mulai' => '12:00',
+            'istirahat_selesai' => '13:00',
+            'last_slot_weekday' => '18:00',
+            'last_slot_sunday' => '15:00',
+            'kapasitas_kucing' => 18,
+            'kapasitas_anjing' => 8,
+            'checkin_mulai' => '09:00',
+            'checkout_batas' => '12:00',
+        ];
     }
 
-    /** Sisa kandang pada rentang tanggal = nilai terkecil dari seluruh malam (titik paling penuh). */
-    public static function sisaKuotaKandang(
-        string $jenisHewan,
-        CarbonInterface|string $checkIn,
-        CarbonInterface|string $checkOut,
-        ?int $kecualiReservasiId = null,
-    ): int {
-        return (int) (static::kuotaKandangPerMalam($jenisHewan, $checkIn, $checkOut, $kecualiReservasiId)->min('sisa') ?? 0);
+    public static function aktif(): self
+    {
+        if (self::$cache) {
+            return self::$cache;
+        }
+
+        try {
+            return self::$cache = static::query()->first() ?? static::query()->create(self::bawaan());
+        } catch (Throwable) {
+            return new self(self::bawaan());
+        }
     }
 
-    public static function isKandangTersedia(
-        string $jenisHewan,
-        CarbonInterface|string $checkIn,
-        CarbonInterface|string $checkOut,
-        int $jumlahHewan = 1,
-        ?int $kecualiReservasiId = null,
-    ): bool {
-        return static::sisaKuotaKandang($jenisHewan, $checkIn, $checkOut, $kecualiReservasiId) >= $jumlahHewan;
+    public static function lupakan(): void
+    {
+        self::$cache = null;
+    }
+
+    /** "18:00:00" -> "18:00" */
+    public static function hm(?string $jam): ?string
+    {
+        return $jam ? substr($jam, 0, 5) : null;
+    }
+
+    /** @return array{buka:bool,mulai:string,selesai:string} */
+    public function jamHari(CarbonInterface $tanggal): array
+    {
+        $d = $this->jam_buka[(string) $tanggal->dayOfWeek] ?? null;
+
+        return [
+            'buka' => (bool) ($d['buka'] ?? false),
+            'mulai' => $d['mulai'] ?? '09:00',
+            'selesai' => $d['selesai'] ?? '17:00',
+        ];
+    }
+
+    public function lastSlot(CarbonInterface $tanggal): string
+    {
+        return self::hm($tanggal->isSunday() ? $this->last_slot_sunday : $this->last_slot_weekday);
+    }
+
+    /** Daftar jam mulai sesi grooming pada tanggal tsb ("09:00", "10:00", ...). */
+    public function slotGrooming(CarbonInterface $tanggal): array
+    {
+        $hari = $this->jamHari($tanggal);
+        if (! $hari['buka']) {
+            return [];
+        }
+
+        $durasi = max(15, $this->durasi_slot_menit);
+        $menit = fn (string $hm) => ((int) substr($hm, 0, 2)) * 60 + (int) substr($hm, 3, 2);
+        $mulai = $menit($hari['mulai']);
+        $akhir = min($menit($this->lastSlot($tanggal)), $menit($hari['selesai']) - $durasi);
+        $istMulai = $this->istirahat_mulai ? $menit(self::hm($this->istirahat_mulai)) : null;
+        $istSelesai = $this->istirahat_selesai ? $menit(self::hm($this->istirahat_selesai)) : null;
+
+        $slot = [];
+        for ($t = $mulai; $t <= $akhir; $t += $durasi) {
+            if ($istMulai !== null && $istSelesai !== null && $t >= $istMulai && $t < $istSelesai) {
+                continue;
+            }
+            $slot[] = sprintf('%02d:%02d', intdiv($t, 60), $t % 60);
+        }
+
+        return $slot;
+    }
+
+    public function kapasitas(string $jenis): int
+    {
+        return $jenis === 'kucing' ? $this->kapasitas_kucing : $this->kapasitas_anjing;
+    }
+
+    /** Ringkasan teks jam buka, mis. "Senin–Sabtu 09.00–20.00 · Minggu 09.00–17.00". */
+    public function ringkasanJamBuka(): string
+    {
+        $f = fn ($d) => $d['buka'] ? str_replace(':', '.', $d['mulai']) . '–' . str_replace(':', '.', $d['selesai']) : 'Tutup';
+        $hari = $this->jam_buka;
+        $senin = $f($hari['1'] ?? []);
+        $seragam = collect(['1', '2', '3', '4', '5', '6'])->every(fn ($n) => $f($hari[$n] ?? ['buka' => false]) === $senin);
+
+        if ($seragam) {
+            return "Senin–Sabtu {$senin} · Minggu " . $f($hari['0'] ?? ['buka' => false]);
+        }
+
+        return collect(self::HARI)->map(fn ($nama, $n) => $nama . ' ' . $f($hari[(string) $n] ?? ['buka' => false]))->implode(' · ');
     }
 }

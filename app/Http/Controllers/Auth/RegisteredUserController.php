@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
-use App\Support\PascaLogin;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
@@ -35,7 +34,8 @@ class RegisteredUserController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect()->to(PascaLogin::tujuan($user, $request))
-            ->with('sukses', 'Akun berhasil dibuat. Tambahkan anabul Anda, lalu buat reservasi pertama.');
+        // Langkah 2 onboarding: data anabul (bisa dilewati)
+        return redirect()->route('dashboard.pets.index', ['onboarding' => 1])
+            ->with('sukses', 'Akun berhasil dibuat. Yuk kenalkan anabulmu!');
     }
 }

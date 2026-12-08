@@ -2,143 +2,69 @@
 
 namespace App\Models;
 
+use App\Support\Format;
 use App\Support\GambarUpload;
-use App\Support\Tarif;
 use App\Support\Toko;
-use Carbon\CarbonInterface;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Casts\Attribute;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Support\Str;
 
 class Reservation extends Model
 {
-    use HasFactory;
+    public const MENUNGGU_PEMBAYARAN = 'menunggu_pembayaran';
+    public const MENUNGGU_VERIFIKASI = 'menunggu_verifikasi';
+    public const DISETUJUI = 'disetujui';
+    public const SELESAI = 'selesai';
+    public const DIBATALKAN = 'dibatalkan';
 
-    public const STATUS_PENDING_DP = 'pending_dp';
-    public const STATUS_CONFIRMED = 'confirmed';
-    public const STATUS_IN_PROGRESS = 'in_progress';
-    public const STATUS_COMPLETED = 'completed';
-    public const STATUS_CANCELLED = 'cancelled';
-
-    /**
-     * Nilai DEFAULT. Nilai yang berlaku dibaca dari halaman Pengaturan lewat dpPersen() dan dpBatasJam()
-     * (App\Support\Toko), default 50% dan 1 jam.
-     */
-    public const DP_PERSEN = 50;
-    public const DP_BATAS_JAM = 1;
-
-    public const VAKSIN_LENGKAP = 'lengkap';
-    public const VAKSIN_BELUM_LENGKAP = 'belum_lengkap';
-    public const VAKSIN_BELUM = 'belum_vaksin';
-    public const VAKSIN_TIDAK_TAHU = 'tidak_tahu';
-
-    protected $fillable = [
-        'kode_booking',
-        'user_id',
-        'pet_id',
-        'service_id',
-        'nama_pemilik',
-        'no_wa',
-        'nama_hewan',
-        'jenis_hewan',
-        'ras',
-        'umur_berat',
-        'berat_kg',
-        'ukuran',
-        'keluhan_tags',
-        'catatan_keluhan',
-        'status_vaksin',
-        'catatan_groomer',
-        'tanggal_mulai',
-        'jam_slot',
-        'tanggal_selesai',
-        'jumlah_malam',
-        'harga_satuan',
-        'total_biaya',
-        'nominal_dp',
-        'sisa_tagihan',
-        'is_paid',
-        'status',
-        'dp_expires_at',
-        'bukti_dp_path',
-        'bukti_dp_uploaded_at',
+    public const LABEL_STATUS = [
+        self::MENUNGGU_PEMBAYARAN => 'Menunggu Pembayaran',
+        self::MENUNGGU_VERIFIKASI => 'Menunggu Verifikasi',
+        self::DISETUJUI => 'Disetujui',
+        self::SELESAI => 'Selesai',
+        self::DIBATALKAN => 'Dibatalkan',
     ];
 
-    // nominal_dp sengaja tidak punya default: selalu dihitung dari total_biaya (lihat hitungDp dan hook creating).
-    protected $attributes = [
-        'status' => self::STATUS_PENDING_DP,
-        'jumlah_malam' => 1,
-        'is_paid' => false,
+    public const LABEL_METODE = [
+        'qris' => 'QRIS',
+        'transfer_bank' => 'Transfer bank',
+        'tunai' => 'Tunai di tempat',
     ];
+
+    protected $guarded = ['id'];
 
     protected function casts(): array
     {
         return [
-            'keluhan_tags' => 'array',
-            'tanggal_mulai' => 'date',
-            'tanggal_selesai' => 'date',
-            'jumlah_malam' => 'integer',
+            'tanggal' => 'date',
+            'tanggal_checkout' => 'date',
             'berat_kg' => 'float',
+            'jumlah_hari' => 'integer',
             'harga_satuan' => 'integer',
             'total_biaya' => 'integer',
+            'dp_persen' => 'integer',
             'nominal_dp' => 'integer',
-            'sisa_tagihan' => 'integer',
-            'is_paid' => 'boolean',
-            'dp_expires_at' => 'datetime',
-            'bukti_dp_uploaded_at' => 'datetime',
+            'sisa_bayar' => 'integer',
+            'is_lunas' => 'boolean',
+            'kondisi_sehat' => 'boolean',
+            'vaksin_valid' => 'boolean',
+            'ada_kutu' => 'boolean',
+            'galak_agresif' => 'boolean',
+            'perlu_pertimbangan' => 'boolean',
+            'bukti_uploaded_at' => 'datetime',
+            'batas_bayar_at' => 'datetime',
+            'dp_dibayar_at' => 'datetime',
+            'lunas_at' => 'datetime',
+            'ditolak_at' => 'datetime',
+            'disetujui_at' => 'datetime',
+            'selesai_at' => 'datetime',
+            'dibatalkan_at' => 'datetime',
         ];
     }
 
-    protected static function booted(): void
-    {
-        static::creating(function (self $reservasi) {
-            if (empty($reservasi->kode_booking)) {
-                $reservasi->kode_booking = static::generateKodeBooking();
-            }
-
-            // Batas bayar DP sejak reservasi dibuat (default 1 jam, lihat Pengaturan)
-            if ($reservasi->status === self::STATUS_PENDING_DP && empty($reservasi->dp_expires_at)) {
-                $reservasi->dp_expires_at = now()->addHours(static::dpBatasJam());
-            }
-
-            // Jaring pengaman: kalau pembuat tidak mengisi DP, hitung 50% dari total
-            if ($reservasi->nominal_dp === null) {
-                $reservasi->nominal_dp = static::hitungDp((int) $reservasi->total_biaya);
-            }
-        });
-
-        // sisa tagihan selalu konsisten: total biaya - DP
-        static::saving(function (self $reservasi) {
-            $reservasi->sisa_tagihan = max(0, (int) $reservasi->total_biaya - (int) $reservasi->nominal_dp);
-        });
-    }
-
-    /**
-     * 50% dari total, dibulatkan ke atas. Hanya memakai bilangan bulat (tanpa float) supaya hasilnya
-     * persis sama dengan rumus di resources/js/dashboard.js: floor((total * persen + 99) / 100).
-     */
-    public static function hitungDp(int $total, ?int $persen = null): int
-    {
-        return intdiv(max(0, $total) * ($persen ?? static::dpPersen()) + 99, 100);
-    }
-
-    /** Besaran DP yang berlaku (persen). */
-    public static function dpPersen(): int
-    {
-        return Toko::dpPersen();
-    }
-
-    /** Batas waktu bayar DP yang berlaku (jam). */
-    public static function dpBatasJam(): int
-    {
-        return Toko::dpBatasJam();
-    }
-
-    /* ---------------------------------------------------------------- Relasi */
+    /* ------------------------------------------------------------ Relasi */
 
     public function user(): BelongsTo
     {
@@ -155,277 +81,250 @@ class Reservation extends Model
         return $this->belongsTo(Service::class);
     }
 
-    public function treatmentRecord(): HasOne
+    public function healthReport(): HasOne
     {
-        return $this->hasOne(TreatmentRecord::class);
+        return $this->hasOne(HealthReport::class);
     }
 
-    /* ---------------------------------------------------------------- Scope */
+    /* ------------------------------------------------------------ Scope */
 
-    /**
-     * pending_dp yang masih sah, yaitu salah satu dari:
-     *  - batas bayar DP belum lewat, atau
-     *  - bukti transfer sudah diunggah (menunggu verifikasi admin, tidak ikut hangus walau lewat 1 jam).
-     */
-    public function scopePendingAktif(Builder $query): Builder
+    /** Reservasi yang memegang slot/kandang. Menunggu pembayaran lewat batas tidak dihitung. */
+    public function scopeMenahanKuota(Builder $q): Builder
     {
-        // Pembatalan otomatis dimatikan di Pengaturan: semua pending_dp tetap memegang kuota
-        if (! Toko::dpBatalOtomatis()) {
-            return $query->where('status', self::STATUS_PENDING_DP);
-        }
-
-        return $query->where('status', self::STATUS_PENDING_DP)
-            ->where(function (Builder $q) {
-                $q->where('dp_expires_at', '>', now())
-                    ->orWhereNotNull('bukti_dp_path');
-            });
-    }
-
-    /**
-     * Reservasi yang sedang "memegang" kuota:
-     *  - confirmed / in_progress / completed, atau
-     *  - pending_dp yang masih sah (lihat scopePendingAktif).
-     * pending_dp kedaluwarsa tanpa bukti otomatis tidak terhitung, jadi kuota langsung lepas
-     * walaupun scheduler belum sempat menjalankan pembatalan.
-     */
-    public function scopeMenahanKuota(Builder $query): Builder
-    {
-        return $query->where(function (Builder $q) {
-            $q->whereIn('status', [
-                self::STATUS_CONFIRMED,
-                self::STATUS_IN_PROGRESS,
-                self::STATUS_COMPLETED,
-            ])->orWhere(function (Builder $p) {
-                $p->pendingAktif();
-            });
-        });
-    }
-
-    /** Reservasi yang masih berjalan dan belum selesai: dasar kartu "pesanan aktif" di dashboard pelanggan. */
-    public function scopeBerjalan(Builder $query): Builder
-    {
-        return $query->where(function (Builder $q) {
-            $q->whereIn('status', [self::STATUS_CONFIRMED, self::STATUS_IN_PROGRESS])
+        return $q->where(function (Builder $q) {
+            $q->whereIn('status', [self::MENUNGGU_VERIFIKASI, self::DISETUJUI, self::SELESAI])
                 ->orWhere(function (Builder $p) {
-                    $p->pendingAktif();
+                    $p->where('status', self::MENUNGGU_PEMBAYARAN);
+                    if (Toko::batalOtomatis()) {
+                        $p->where(fn ($b) => $b->whereNull('batas_bayar_at')->orWhere('batas_bayar_at', '>', now()));
+                    }
                 });
         });
     }
 
-    /** pending_dp yang melewati dp_expires_at DAN belum punya bukti transfer. */
-    public function scopeKedaluwarsa(Builder $query): Builder
+    public function scopeAktif(Builder $q): Builder
     {
-        return $query->where('status', self::STATUS_PENDING_DP)
-            ->where('dp_expires_at', '<=', now())
-            ->whereNull('bukti_dp_path');
+        return $q->whereIn('status', [self::MENUNGGU_PEMBAYARAN, self::MENUNGGU_VERIFIKASI, self::DISETUJUI]);
     }
 
-    public function scopeBerstatus(Builder $query, string|array $status): Builder
+    public function scopeKategori(Builder $q, string $kategori): Builder
     {
-        return $query->whereIn('status', (array) $status);
+        return $q->whereHas('service', fn ($s) => $s->where('kategori', $kategori));
     }
 
-    public function scopeGrooming(Builder $query): Builder
-    {
-        return $query->whereRelation('service', 'kategori', Service::KATEGORI_GROOMING);
-    }
-
-    public function scopePenitipan(Builder $query): Builder
-    {
-        return $query->whereRelation('service', 'kategori', Service::KATEGORI_PENITIPAN);
-    }
-
-    /**
-     * Penitipan yang menginap pada minimal satu malam di rentang [checkIn, checkOut).
-     * Dua rentang bertabrakan bila: mulai < checkOut  DAN  selesai > checkIn.
-     */
-    public function scopeTumpangTindihPenitipan(Builder $query, CarbonInterface $checkIn, CarbonInterface $checkOut): Builder
-    {
-        return $query->where('tanggal_mulai', '<', $checkOut->toDateString())
-            ->where('tanggal_selesai', '>', $checkIn->toDateString());
-    }
-
-    /* ----------------------------------------- Pembatalan otomatis (DP kedaluwarsa) */
-
-    /**
-     * Batalkan pending_dp yang lewat dp_expires_at, HANYA bila bukti_dp_path masih kosong.
-     * Pelanggan yang sudah mengunggah bukti sebelum 1 jam tidak hangus saat menunggu verifikasi admin.
-     * Dipanggil oleh scheduler (reservations:cancel-expired) dan oleh setiap pengecekan ketersediaan.
-     *
-     * @return int jumlah reservasi yang dibatalkan
-     */
+    /** Membatalkan otomatis reservasi tanpa pembayaran yang melewati batas bayar. */
     public static function batalkanKedaluwarsa(): int
     {
-        // Admin bisa mematikan pembatalan otomatis di Pengaturan > Pembayaran DP
-        if (! Toko::dpBatalOtomatis()) {
+        if (! Toko::batalOtomatis()) {
             return 0;
         }
 
-        return static::kedaluwarsa()->update(['status' => self::STATUS_CANCELLED]);
-    }
+        $kedaluwarsa = static::query()->where('status', self::MENUNGGU_PEMBAYARAN)
+            ->whereNotNull('batas_bayar_at')->where('batas_bayar_at', '<=', now())->get();
 
-    public static function generateKodeBooking(): string
-    {
-        do {
-            $kode = 'HGO-' . now()->format('ymd') . '-' . strtoupper(Str::random(4));
-        } while (static::where('kode_booking', $kode)->exists());
-
-        return $kode;
-    }
-
-    /* ---------------------------------------------------------------- Alur status */
-
-    public function sudahUnggahBukti(): bool
-    {
-        return filled($this->bukti_dp_path);
-    }
-
-    /** Batas bayar DP sudah lewat DAN belum ada bukti transfer. */
-    public function isDpKedaluwarsa(): bool
-    {
-        return Toko::dpBatalOtomatis()
-            && $this->status === self::STATUS_PENDING_DP
-            && ! $this->sudahUnggahBukti()
-            && $this->dp_expires_at !== null
-            && $this->dp_expires_at->isPast();
-    }
-
-    /** Sisa detik sampai batas bayar DP (0 jika sudah lewat). Dihitung dengan timestamp bulat agar bebas beda versi Carbon. */
-    public function sisaDetikDp(): int
-    {
-        if ($this->dp_expires_at === null) {
-            return 0;
+        foreach ($kedaluwarsa as $r) {
+            $r->update([
+                'status' => self::DIBATALKAN,
+                'dibatalkan_at' => now(),
+                'dibatalkan_oleh' => 'sistem',
+                'alasan_batal' => 'Batas bayar habis, pembayaran belum masuk.',
+            ]);
+            \App\Support\Notifikasi::reservasiDibatalkan($r);
         }
 
-        return max(0, $this->dp_expires_at->getTimestamp() - now()->getTimestamp());
+        return $kedaluwarsa->count();
     }
 
-    /** Admin memvalidasi DP. Gagal (false) bila status bukan pending_dp atau batas waktu sudah lewat tanpa bukti. */
-    public function konfirmasiDp(): bool
+    /* ------------------------------------------------------------ Helper */
+
+    public function nomor(): string
     {
-        if ($this->status !== self::STATUS_PENDING_DP) {
-            return false;
-        }
-
-        if ($this->isDpKedaluwarsa()) {
-            $this->update(['status' => self::STATUS_CANCELLED]);
-
-            return false;
-        }
-
-        return $this->update(['status' => self::STATUS_CONFIRMED]);
+        return '#' . str_pad((string) $this->id, 4, '0', STR_PAD_LEFT);
     }
-
-    /** Hewan datang dan mulai ditangani. */
-    public function mulaiPerawatan(): bool
-    {
-        return $this->ubahStatus([self::STATUS_CONFIRMED], self::STATUS_IN_PROGRESS);
-    }
-
-    public function selesaikan(): bool
-    {
-        return $this->ubahStatus([self::STATUS_IN_PROGRESS], self::STATUS_COMPLETED);
-    }
-
-    public function batalkan(): bool
-    {
-        return $this->ubahStatus([self::STATUS_PENDING_DP, self::STATUS_CONFIRMED], self::STATUS_CANCELLED);
-    }
-
-    public function tandaiLunas(): bool
-    {
-        return $this->update(['is_paid' => true]);
-    }
-
-    private function ubahStatus(array $dari, string $ke): bool
-    {
-        if (! in_array($this->status, $dari, true)) {
-            return false;
-        }
-
-        return $this->update(['status' => $ke]);
-    }
-
-    /* ---------------------------------------------------------------- Accessor */
 
     public function isGrooming(): bool
     {
         return $this->service?->isGrooming() ?? false;
     }
 
-    public function isPenitipan(): bool
+    public function isPetHotel(): bool
     {
-        return $this->service?->isPenitipan() ?? false;
+        return $this->service?->isPetHotel() ?? false;
     }
 
-    protected function statusLabel(): Attribute
+    public function isManual(): bool
     {
-        return Attribute::get(fn () => match ($this->status) {
-            self::STATUS_PENDING_DP => 'Menunggu DP',
-            self::STATUS_CONFIRMED => 'Terkonfirmasi',
-            self::STATUS_IN_PROGRESS => 'Sedang Dirawat',
-            self::STATUS_COMPLETED => 'Selesai',
-            self::STATUS_CANCELLED => 'Dibatalkan',
-            default => $this->status,
-        });
+        return $this->sumber === 'manual';
     }
 
-    /** "Anjing · 8 kg · Medium (4–10 kg)" untuk tampilan admin. */
-    protected function profilHewan(): Attribute
+    public function labelStatus(): string
     {
-        return Attribute::get(fn () => implode(' · ', array_filter([
-            ucfirst((string) $this->jenis_hewan),
-            Tarif::berat($this->berat_kg),
-            Tarif::label($this->ukuran),
-        ])));
+        return self::LABEL_STATUS[$this->status] ?? $this->status;
     }
 
-    /** Persen DP reservasi ini (dihitung dari nominal tersimpan, karena besaran DP bisa diubah di Pengaturan). */
-    public function persenDp(): int
+    public function labelLayanan(): string
     {
-        return $this->total_biaya > 0
-            ? (int) round($this->nominal_dp * 100 / $this->total_biaya)
-            : static::dpPersen();
+        return ($this->isPetHotel() ? 'Pet Hotel' : 'Grooming') . ' · ' . $this->labelPaket();
     }
 
-    /** Harga satuan yang dipakai (reservasi lama tanpa snapshot memakai harga paket). */
-    public function hargaSatuanBerlaku(): int
+    public function labelPaket(): string
     {
-        return (int) ($this->harga_satuan ?? $this->service?->harga ?? 0);
+        if ($this->isPetHotel()) {
+            return ['small' => 'Anjing Small', 'medium' => 'Anjing Medium', 'large' => 'Anjing Large', 'kucing' => 'Kucing'][$this->ukuran] ?? 'Pet Hotel';
+        }
+
+        return $this->service?->nama_paket ?? '-';
     }
 
-    /** Status untuk admin: pending_dp dipecah menurut ada/tidaknya bukti DP. */
-    public function statusAdmin(): string
+    public function labelHewan(): string
     {
-        return match (true) {
-            $this->status === self::STATUS_PENDING_DP && $this->sudahUnggahBukti() => 'menunggu_verifikasi',
-            $this->status === self::STATUS_PENDING_DP => 'menunggu_pembayaran',
-            default => $this->status,
-        };
+        return implode(' · ', array_filter([$this->nama_hewan, ucfirst($this->jenis_hewan), $this->ras]));
     }
 
-    /** URL gambar bukti transfer DP (null bila belum diunggah). */
-    protected function buktiDpUrl(): Attribute
+    public function profilHewan(): string
     {
-        return Attribute::get(fn () => GambarUpload::url($this->bukti_dp_path));
+        return implode(' · ', array_filter([
+            $this->nama_hewan, ucfirst($this->jenis_hewan), $this->ras,
+            $this->jenis_kelamin ? ucfirst($this->jenis_kelamin) : null, $this->umur,
+            '± ' . rtrim(rtrim(number_format((float) $this->berat_kg, 1, ',', ''), '0'), ',') . ' kg',
+        ]));
     }
 
-    /**
-     * Tahap pesanan dari sudut pandang pelanggan. Status "pending_dp" dipecah tiga karena yang
-     * perlu dilakukan pelanggan berbeda: bayar, menunggu admin, atau sudah hangus.
-     *
-     * @return 'menunggu_dp'|'menunggu_verifikasi'|'kedaluwarsa'|'terkonfirmasi'|'dirawat'|'selesai'|'dibatalkan'
-     */
-    public function tahapPelanggan(): string
+    public function jamTeks(): ?string
     {
-        return match (true) {
-            $this->status === self::STATUS_PENDING_DP && $this->sudahUnggahBukti() => 'menunggu_verifikasi',
-            $this->status === self::STATUS_PENDING_DP && $this->isDpKedaluwarsa() => 'kedaluwarsa',
-            $this->status === self::STATUS_PENDING_DP => 'menunggu_dp',
-            $this->status === self::STATUS_CONFIRMED => 'terkonfirmasi',
-            $this->status === self::STATUS_IN_PROGRESS => 'dirawat',
-            $this->status === self::STATUS_COMPLETED => 'selesai',
-            default => 'dibatalkan',
-        };
+        return $this->jam ? str_replace(':', '.', substr($this->jam, 0, 5)) : null;
+    }
+
+    public function jamCheckoutTeks(): string
+    {
+        return str_replace(':', '.', substr($this->jam_checkout ?: '12:00', 0, 5));
+    }
+
+    /** "Kam, 10 Des 2026 · 11.00" atau "12–14 Des 2026 · 2 hari" */
+    public function jadwalSingkat(): string
+    {
+        if ($this->isPetHotel()) {
+            $a = $this->tanggal;
+            $b = $this->tanggal_checkout;
+            $awal = $a->month === $b->month ? $a->format('j') : $a->locale('id')->translatedFormat('j M');
+
+            return $awal . '–' . $b->locale('id')->translatedFormat('j M Y') . ' · ' . $this->jumlah_hari . ' hari';
+        }
+
+        return $this->tanggal->locale('id')->translatedFormat('D, j M Y') . ' · ' . $this->jamTeks();
+    }
+
+    public function jadwalLengkap(): string
+    {
+        if ($this->isPetHotel()) {
+            return 'Check-in ' . $this->tanggal->locale('id')->translatedFormat('j M') . ' → check-out '
+                . $this->tanggal_checkout->locale('id')->translatedFormat('j M') . ', ' . $this->jamCheckoutTeks();
+        }
+
+        return Format::tanggal($this->tanggal) . ' · ' . $this->jamTeks();
+    }
+
+    public function buktiUrl(): ?string
+    {
+        return GambarUpload::url($this->bukti_path);
+    }
+
+    public function sisaDetikBayar(): int
+    {
+        return $this->batas_bayar_at ? max(0, $this->batas_bayar_at->getTimestamp() - now()->getTimestamp()) : 0;
+    }
+
+    public function bisaUploadBukti(): bool
+    {
+        return in_array($this->status, [self::MENUNGGU_PEMBAYARAN, self::MENUNGGU_VERIFIKASI], true) && $this->nominal_dp > 0;
+    }
+
+    public function buktiDitolak(): bool
+    {
+        return $this->status === self::MENUNGGU_PEMBAYARAN && $this->ditolak_at !== null;
+    }
+
+    public function dibayarSekarangLabel(): string
+    {
+        return $this->opsi_bayar === 'lunas' ? 'Lunas 100%' : 'DP ' . $this->dp_persen . '%';
+    }
+
+    public function skriningBermasalah(): bool
+    {
+        return ! $this->kondisi_sehat || ! $this->vaksin_valid || $this->ada_kutu || $this->galak_agresif;
+    }
+
+    /** Peringatan untuk Admin: [label, warna 'merah'|'kuning']. */
+    public function peringatan(): array
+    {
+        $p = [];
+        if ($this->perlu_pertimbangan) {
+            $p[] = ['Perlu Pertimbangan Toko', 'kuning'];
+        }
+        if (! $this->kondisi_sehat) {
+            $p[] = ['Tidak sehat', 'merah'];
+        }
+        if ($this->ada_kutu) {
+            $p[] = ['Ada kutu/caplak', 'merah'];
+        }
+        if ($this->galak_agresif) {
+            $p[] = ['Galak/agresif', 'merah'];
+        }
+        if (! $this->vaksin_valid && ! $this->perlu_pertimbangan) {
+            $p[] = ['Vaksin > 1 tahun', 'kuning'];
+        }
+
+        return $p;
+    }
+
+    public function namaPendekPemilik(): string
+    {
+        return 'Kak ' . mb_strtoupper(mb_substr(trim($this->nama_pemilik), 0, 1)) . '.';
+    }
+
+    /** Langkah status untuk stepper pelanggan & riwayat admin. @return array<int,array{judul:string,ket:?string,state:string}> */
+    public function perjalananStatus(): array
+    {
+        $fmt = fn (?Carbon $t, string $f = 'j M Y, H.i') => $t?->locale('id')->translatedFormat($f);
+        $metode = self::LABEL_METODE[$this->metode_bayar] ?? null;
+        $langkah = [['judul' => $this->isManual() ? 'Reservasi dibuat admin' . ($this->kanal_manual === 'telepon' ? ' (telepon)' : '') : 'Reservasi dibuat', 'ket' => $fmt($this->created_at), 'state' => 'done']];
+
+        if ($this->status === self::DIBATALKAN) {
+            if ($this->bukti_uploaded_at || $this->dp_dibayar_at) {
+                $langkah[] = ['judul' => 'DP dibayar', 'ket' => trim(($metode ? $metode . ' · ' : '') . $fmt($this->bukti_uploaded_at ?? $this->dp_dibayar_at, 'j M, H.i')), 'state' => 'done'];
+            }
+            $langkah[] = ['judul' => $this->dibatalkan_oleh === 'sistem' ? 'Dibatalkan otomatis' : 'Dibatalkan ' . ($this->dibatalkan_oleh === 'pelanggan' ? 'pelanggan' : 'admin'), 'ket' => trim($fmt($this->dibatalkan_at, 'j M, H.i') . ($this->alasan_batal ? ' · ' . str($this->alasan_batal)->limit(40) : '')), 'state' => 'danger'];
+
+            return $langkah;
+        }
+
+        $dibayar = $this->bukti_uploaded_at || $this->dp_dibayar_at || in_array($this->status, [self::DISETUJUI, self::SELESAI], true);
+
+        if ($this->nominal_dp > 0) {
+            if ($this->buktiDitolak()) {
+                $langkah[] = ['judul' => 'DP dibayar', 'ket' => trim(($metode ? $metode . ' · ' : '') . $fmt($this->bukti_uploaded_at, 'j M, H.i')), 'state' => 'done'];
+                $langkah[] = ['judul' => 'Bukti ditolak admin', 'ket' => $fmt($this->ditolak_at, 'j M, H.i') . ' · ' . str($this->alasan_tolak_bukti)->lower(), 'state' => 'danger'];
+                $langkah[] = ['judul' => 'Upload ulang bukti', 'ket' => 'Batas ' . $fmt($this->batas_bayar_at, 'j M, H.i'), 'state' => 'current'];
+            } elseif ($this->status === self::MENUNGGU_PEMBAYARAN) {
+                $langkah[] = ['judul' => 'Menunggu pembayaran DP', 'ket' => 'Batas ' . $fmt($this->batas_bayar_at, 'j M, H.i'), 'state' => 'current'];
+                $langkah[] = ['judul' => 'Menunggu verifikasi admin', 'ket' => null, 'state' => 'todo'];
+            } else {
+                $langkah[] = ['judul' => 'DP dibayar', 'ket' => trim(($metode ? $metode . ' · ' : '') . ($fmt($this->bukti_uploaded_at ?? $this->dp_dibayar_at, 'j M, H.i') ?? '')), 'state' => $dibayar ? 'done' : 'todo'];
+                if ($this->status === self::MENUNGGU_VERIFIKASI) {
+                    $langkah[] = ['judul' => 'Menunggu verifikasi admin', 'ket' => 'Bukti sedang dicek admin', 'state' => 'current'];
+                }
+            }
+        }
+
+        $langkah[] = in_array($this->status, [self::DISETUJUI, self::SELESAI], true)
+            ? ['judul' => 'Disetujui admin', 'ket' => $fmt($this->disetujui_at, 'j M, H.i'), 'state' => $this->status === self::DISETUJUI ? 'current' : 'done']
+            : ['judul' => 'Disetujui · ' . ($this->isPetHotel() ? 'kandang' : 'slot') . ' terkunci', 'ket' => null, 'state' => 'todo'];
+
+        $laporan = $this->healthReport?->isSent();
+        $langkah[] = $this->status === self::SELESAI
+            ? ['judul' => 'Selesai', 'ket' => $fmt($this->selesai_at, 'j M') . ($laporan ? ' · Health Report dikirim' : ''), 'state' => 'current-done']
+            : ['judul' => 'Selesai', 'ket' => null, 'state' => 'todo'];
+
+        return $langkah;
     }
 }

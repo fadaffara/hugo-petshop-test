@@ -29,6 +29,12 @@ class Setting extends Model
     public const REKENING_NOMOR = 'rekening_nomor';
     public const REKENING_NAMA = 'rekening_nama';
 
+    // Notifikasi email ke admin (toggle di Pengaturan)
+    public const NOTIF_RESERVASI_BARU = 'notif_reservasi_baru';
+    public const NOTIF_BUKTI_DIUPLOAD = 'notif_bukti_diupload';
+    public const NOTIF_DIBATALKAN = 'notif_dibatalkan';
+    public const NOTIF_RINGKASAN_HARIAN = 'notif_ringkasan_harian';
+
     protected $fillable = ['key', 'value'];
 
     /** @var array<string,?string>|null */

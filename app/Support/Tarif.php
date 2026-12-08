@@ -2,71 +2,58 @@
 
 namespace App\Support;
 
-/**
- * Aturan tarif resmi Hugo Petshop.
- *
- * Pet Hotel anjing ditentukan berat badan:
- *   Small  < 4 kg      => harga_kecil  (Rp 40.000 / hari)
- *   Medium 4 - 10 kg   => harga_sedang (Rp 60.000 / hari)
- *   Large  > 10 kg     => harga_besar  (Rp 80.000 / hari)
- * Kucing memakai harga paket (Rp 45.000 / hari).
- *
- * Batas yang sama dipakai di resources/js/dashboard/komponen.js (ukuranAnjing) supaya
- * harga yang dilihat pelanggan sama dengan yang dihitung server.
- */
+use Carbon\Carbon;
+
+/** Aturan tarif & ukuran Pet Hotel. Harus sama dengan resources/js/hugo/tarif.js. */
 class Tarif
 {
-    public const SMALL = 'small';
-    public const MEDIUM = 'medium';
-    public const LARGE = 'large';
-
-    public const BATAS_SMALL = 4.0;   // < 4 kg
-    public const BATAS_LARGE = 10.0;  // > 10 kg
-
-    public const LABEL = [
-        self::SMALL => 'Small (< 4 kg)',
-        self::MEDIUM => 'Medium (4–10 kg)',
-        self::LARGE => 'Large (> 10 kg)',
+    public const LABEL_UKURAN = [
+        'small' => 'Anjing Small (< 4 kg)',
+        'medium' => 'Anjing Medium (4–10 kg)',
+        'large' => 'Anjing Large (> 10 kg)',
+        'kucing' => 'Kucing',
     ];
 
-    /** Nama kolom harga per ukuran di tabel services. */
-    public const KOLOM = [
-        self::SMALL => 'harga_kecil',
-        self::MEDIUM => 'harga_sedang',
-        self::LARGE => 'harga_besar',
+    public const LABEL_PENDEK = [
+        'small' => 'Small (< 4 kg)',
+        'medium' => 'Medium (4–10 kg)',
+        'large' => 'Large (> 10 kg)',
+        'kucing' => 'Kucing',
     ];
 
-    public static function ukuranAnjing(?float $beratKg): ?string
+    /** Ukuran Pet Hotel: kucing selalu "kucing"; anjing < 4 small, 4-10 medium, > 10 large. */
+    public static function ukuran(string $jenis, float|string|null $beratKg): string
     {
-        if ($beratKg === null || $beratKg <= 0) {
-            return null;
+        if ($jenis === 'kucing') {
+            return 'kucing';
         }
 
-        return match (true) {
-            $beratKg < self::BATAS_SMALL => self::SMALL,
-            $beratKg > self::BATAS_LARGE => self::LARGE,
-            default => self::MEDIUM,
-        };
+        $kg = (float) $beratKg;
+
+        return $kg < 4 ? 'small' : ($kg > 10 ? 'large' : 'medium');
     }
 
-    /** Ukuran hanya relevan untuk anjing (tarif Pet Hotel). */
-    public static function ukuran(?string $jenisHewan, ?float $beratKg): ?string
+    /**
+     * Jumlah hari Pet Hotel. Check-in hari ini s/d check-out besok maks 12.00 = 1 hari;
+     * check-out lewat batas (default 12.00) menambah 1 hari.
+     */
+    public static function jumlahHari(string $checkIn, string $checkOut, ?string $jamCheckout, string $batas = '12:00'): int
     {
-        return $jenisHewan === 'anjing' ? self::ukuranAnjing($beratKg) : null;
-    }
+        $hari = Carbon::parse($checkIn)->startOfDay()->diffInDays(Carbon::parse($checkOut)->startOfDay());
+        $hari = max(1, (int) $hari);
 
-    public static function label(?string $ukuran): ?string
-    {
-        return $ukuran ? (self::LABEL[$ukuran] ?? null) : null;
-    }
-
-    /** "4,5 kg" (tanpa nol di belakang koma). */
-    public static function berat(?float $kg): ?string
-    {
-        if ($kg === null) {
-            return null;
+        if ($jamCheckout && substr($jamCheckout, 0, 5) > substr($batas, 0, 5)) {
+            $hari++;
         }
 
-        return rtrim(rtrim(number_format($kg, 2, ',', '.'), '0'), ',') . ' kg';
+        return $hari;
+    }
+
+    /** DP = persen x total, dibulatkan ke atas (bilangan bulat, sama dengan JS). */
+    public static function dp(int $total, int $persen): int
+    {
+        $persen = max(0, min(100, $persen));
+
+        return intdiv($total * $persen + 99, 100);
     }
 }

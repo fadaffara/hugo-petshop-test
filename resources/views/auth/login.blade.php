@@ -1,45 +1,36 @@
 @extends('layouts.auth')
-
 @section('judul', 'Masuk')
+@section('kartu_judul', 'Reservasi tanpa antre')
+@section('kartu_teks', 'Cek jam kosong, bayar DP, dan pantau Health Report anabul dari satu dashboard.')
 
-@section('content')
-    <h1 class="font-display text-3xl font-extrabold tracking-tight text-lagoon">Masuk ke akun Anda</h1>
-    <p class="mt-2 text-sm leading-relaxed text-ink/70">
-        Belum punya akun? <a href="{{ route('register') }}" class="font-bold text-lagoon underline underline-offset-4 hover:text-lagoon-700">Daftar sebagai pelanggan</a>
-    </p>
+@section('konten')
+    <h1 class="font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl">Anabulmu sudah ditunggu.</h1>
+    <p class="mt-3 text-stone-600">Masuk untuk reservasi, cek status pembayaran, dan baca rapor perawatan.</p>
 
-    <form method="POST" action="{{ route('login') }}" class="mt-8 space-y-5" novalidate>
-        @csrf
-
-        <x-auth.input name="email" label="Email" type="email" required autofocus autocomplete="username" inputmode="email" />
-
-        <div x-data="{ lihat: false }">
-            <label for="f-password" class="block text-sm font-semibold text-ink">Kata sandi</label>
-            <div class="relative mt-2">
-                <input id="f-password" name="password" :type="lihat ? 'text' : 'password'" required autocomplete="current-password"
-                       class="block w-full rounded-xl border border-lagoon/30 bg-white py-3 pl-4 pr-20 text-sm text-ink focus:border-lagoon focus:ring-2 focus:ring-lagoon/30">
-                <button type="button" @click="lihat = !lihat" :aria-pressed="lihat" aria-controls="f-password"
-                        class="absolute inset-y-0 right-0 px-4 text-xs font-bold text-lagoon hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lagoon rounded-r-xl">
-                    <span x-text="lihat ? 'Sembunyikan' : 'Lihat'">Lihat</span>
-                </button>
-            </div>
-            @error('password')<p class="mt-1.5 text-sm font-medium text-pawpad-dark" role="alert">{{ $message }}</p>@enderror
+    @if (session('status'))
+        <div class="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900" role="status">{{ session('status') }}</div>
+    @endif
+    @if ($errors->any())
+        <div class="mt-6 flex items-center gap-2 rounded-xl bg-rose-100 px-4 py-3 text-sm font-semibold text-rose-800" role="alert">
+            <x-ikon nama="peringatan" class="h-5 w-5"/> Gagal masuk. Periksa email dan password.
         </div>
+    @endif
+
+    <form method="POST" action="{{ route('login') }}" class="mt-6 space-y-5" novalidate>
+        @csrf
+        @include('auth._input', ['nama' => 'email', 'label' => 'Email', 'ikon' => 'surat', 'tipe' => 'email', 'placeholder' => 'nama@email.com', 'attr' => 'required autofocus autocomplete="username"'])
+        @include('auth._input', ['nama' => 'password', 'label' => 'Password', 'ikon' => 'gembok', 'tipe' => 'password', 'placeholder' => 'Password kamu', 'attr' => 'required autocomplete="current-password"'])
 
         <div class="flex items-center justify-between gap-4">
-            <label class="inline-flex items-center gap-2 text-sm font-medium text-ink/80">
-                <input type="checkbox" name="remember" value="1" @checked(old('remember')) class="rounded border-lagoon/40 text-lagoon focus:ring-lagoon/40">
+            <label class="inline-flex items-center gap-2 text-sm text-stone-600">
+                <input type="checkbox" name="remember" value="1" @checked(old('remember')) class="h-5 w-5 rounded border-stone-300 text-ink focus:ring-ink">
                 Ingat saya
             </label>
-            @if (Route::has('password.request'))
-                <a href="{{ route('password.request') }}" class="text-sm font-semibold text-lagoon hover:underline">Lupa kata sandi?</a>
-            @endif
+            <a href="{{ route('password.request') }}" class="text-sm font-semibold underline underline-offset-2">Lupa password?</a>
         </div>
 
-        <x-auth.tombol varian="primer" class="w-full !py-3">Masuk</x-auth.tombol>
+        <button class="btn-kuning w-full py-3.5 text-base">Masuk</button>
     </form>
 
-    <p class="mt-8 text-center text-xs text-ink/60">
-        Admin dan pelanggan masuk lewat halaman yang sama. Anda akan diarahkan sesuai jenis akun.
-    </p>
+    <p class="mt-6 text-center text-sm text-stone-600">Belum punya akun? <a href="{{ route('register') }}" class="font-semibold text-ink underline underline-offset-2">Daftar</a></p>
 @endsection
