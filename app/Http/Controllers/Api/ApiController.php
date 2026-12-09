@@ -49,7 +49,7 @@ class ApiController extends Controller
     {
         return response()->json(['data' => Testimonial::tampil()->get()->map(fn (Testimonial $t) => [
             'id' => $t->id, 'nama_pemilik' => $t->nama_pemilik, 'nama_hewan' => $t->nama_hewan,
-            'jenis_hewan' => $t->jenis_hewan, 'percakapan' => $t->percakapan, 'foto_url' => $t->fotoUrl(),
+            'jenis_hewan' => $t->jenis_hewan, 'layanan' => $t->layanan, 'rating' => $t->rating, 'ulasan' => $t->ulasan, 'foto_url' => $t->fotoUrl(),
         ])]);
     }
 

@@ -35,7 +35,7 @@
                             <x-avatar-anabul :jenis="$r->jenis_hewan" class="h-9 w-9"/>
                             <span class="min-w-0 flex-1">
                                 <span class="block text-sm font-semibold">{{ $r->nama_hewan }} · {{ ucfirst($r->jenis_hewan) }}
-                                    @if ($r->isManual())<span class="badge badge-tanpa-titik ml-1 bg-stone-100 text-stone-600">Manual</span>@endif
+                                    @if ($r->isManual())<span class="badge badge-tanpa-titik ml-1 bg-stone-100 text-stone-600">{{ $r->labelSumber() }}</span>@endif
                                 </span>
                                 <span class="block text-xs text-stone-400">{{ $r->labelPaket() }}{{ $r->isPetHotel() ? ' · ' . $r->jumlah_hari . ' hari' : '' }} · {{ $r->nama_pemilik }} · {{ Format::nomorWaTampil($r->no_hp_pemilik ?? '') }}</span>
                                 @if ($p = $r->peringatan())

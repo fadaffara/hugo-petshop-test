@@ -18,6 +18,11 @@
         default => Format::rupiah($r->nominal_dp) . ' · lunas',
     };
     $waPesan = "Halo Hugo Petshop, saya mau tanya reservasi {$r->nomor()} ({$r->nama_hewan}).";
+    $ubahOpsi = $r->bisaUbahOpsiBayar();
+    $opsiBayar = $ubahOpsi ? [
+        'dp' => ['DP ' . $r->persenDpOpsi() . '%', \App\Support\Tarif::dp((int) $r->total_biaya, $r->persenDpOpsi())],
+        'lunas' => ['Lunas 100%', (int) $r->total_biaya],
+    ] : [];
 @endphp
 
 @section('konten')
@@ -91,8 +96,21 @@
         <div class="space-y-5">
             {{-- Upload / ganti bukti --}}
             @if ($r->bisaUploadBukti())
-                <section class="kartu p-5" x-data="{ metode: @js($r->metode_bayar === 'transfer_bank' ? 'transfer_bank' : 'qris') }">
+                <section class="kartu p-5" x-data="{ metode: @js($r->metode_bayar === 'transfer_bank' ? 'transfer_bank' : 'qris'), opsi: @js($r->opsi_bayar), nominalOpsi: @js(collect($opsiBayar)->map(fn ($o) => $o[1])) }">
                     <h2 class="text-lg font-semibold">{{ $r->buktiDitolak() ? 'Upload ulang bukti' : ($r->bukti_path ? 'Ganti bukti bayar' : 'Bayar & upload bukti') }}</h2>
+                    @if ($ubahOpsi)
+                        <p class="label-kecil mt-4">Opsi pembayaran</p>
+                        <div class="mt-2 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Opsi pembayaran">
+                            @foreach ($opsiBayar as $k => [$label, $nominal])
+                                <button type="button" role="radio" @click="opsi = '{{ $k }}'" :aria-checked="opsi === '{{ $k }}'"
+                                        :class="opsi === '{{ $k }}' ? 'border-ink bg-cream-100' : 'border-garis bg-white'"
+                                        class="flex items-center gap-3 rounded-2xl border px-4 py-3 text-left text-sm">
+                                    <span :class="opsi === '{{ $k }}' ? 'border-ink' : 'border-stone-300'" class="grid h-5 w-5 shrink-0 place-items-center rounded-full border-2"><span x-show="opsi === '{{ $k }}'" class="h-2.5 w-2.5 rounded-full bg-ink"></span></span>
+                                    <span><span class="block font-semibold">{{ $label }} ({{ Format::rupiah($nominal) }})</span><span class="block text-xs text-stone-500">{{ $k === 'lunas' ? 'Tidak ada sisa di toko' : 'Sisa ' . Format::rupiah($r->total_biaya - $nominal) . ' dibayar di toko' }}</span></span>
+                                </button>
+                            @endforeach
+                        </div>
+                    @endif
                     @if ($r->bukti_path)
                         <div class="mt-3 flex items-center gap-3 rounded-xl border border-garis p-3">
                             <a href="{{ $r->buktiUrl() }}" target="_blank" rel="noopener" class="block h-12 w-12 overflow-hidden rounded-lg bg-hugo-soft/50"><img src="{{ $r->buktiUrl() }}" alt="Bukti bayar" class="h-full w-full object-cover"></a>
@@ -109,12 +127,13 @@
                             <button type="button" @click="metode = 'qris'" :class="metode === 'qris' && 'pil-aktif'" class="pil">QRIS</button>
                             <button type="button" @click="metode = 'transfer_bank'" :class="metode === 'transfer_bank' && 'pil-aktif'" class="pil">Transfer bank</button>
                         </div>
-                        @include('pelanggan._panel-bayar', ['bayar' => $bayar, 'nominal' => $r->nominal_dp])
+                        @include('pelanggan._panel-bayar', $ubahOpsi ? ['bayar' => $bayar, 'nominalAlpine' => 'nominalOpsi[opsi]'] : ['bayar' => $bayar, 'nominal' => $r->nominal_dp])
                     @endunless
 
                     <form method="POST" action="{{ route('dashboard.riwayat.bukti', $r) }}" enctype="multipart/form-data" class="mt-4">
                         @csrf
                         <input type="hidden" name="metode_bayar" :value="metode">
+                        @if ($ubahOpsi)<input type="hidden" name="opsi_bayar" :value="opsi">@endif
                         @if ($r->bukti_path)
                             <div class="mb-3 flex gap-2">
                                 <button type="button" @click="metode = 'qris'" :class="metode === 'qris' && 'pil-aktif'" class="pil btn-kecil">QRIS</button>

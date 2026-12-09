@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Support\GambarUpload;
+use App\Support\Logo;
 use App\Support\PesanValidasi;
 use App\Support\Toko;
 use Illuminate\Http\RedirectResponse;
@@ -21,7 +22,7 @@ class PengaturanController extends Controller
         return view('admin.pengaturan', [
             'toko' => [
                 'nama' => Toko::nama(), 'alamat' => Toko::alamat(), 'telepon' => Toko::telepon(),
-                'email' => Toko::email(), 'jam_buka' => Toko::jamBuka(),
+                'email' => Toko::email(), 'jam_buka' => Toko::jamBuka(), 'logo' => Setting::ambil(Setting::LOGO_PATH) ? Logo::url() : null,
             ],
             'dp' => [
                 'persen' => Toko::dpPersen(), 'batas_jam' => Toko::batasBayarJam(), 'otomatis' => Toko::batalOtomatis(),
@@ -53,6 +54,7 @@ class PengaturanController extends Controller
             'rekening_nomor' => ['required', 'string', 'max:40'],
             'rekening_nama' => ['required', 'string', 'max:100'],
             'qris' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'admin_email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($admin->id)],
             'password_lama' => ['nullable', 'required_with:password_baru', 'current_password'],
             'password_baru' => ['nullable', 'confirmed', Password::min(8)],
@@ -63,7 +65,7 @@ class PengaturanController extends Controller
             'dp_persen.max' => 'Persentase DP maksimal 100%.',
         ], [
             'toko_nama' => 'Nama toko', 'toko_alamat' => 'Alamat', 'toko_telepon' => 'No. telepon', 'toko_jam_buka' => 'Jam buka',
-            'dp_persen' => 'Persentase DP', 'dp_batas_jam' => 'Batas waktu bayar', 'qris' => 'Gambar QRIS', 'admin_email' => 'Email login',
+            'dp_persen' => 'Persentase DP', 'dp_batas_jam' => 'Batas waktu bayar', 'qris' => 'Gambar QRIS', 'logo' => 'Logo toko', 'admin_email' => 'Email login',
         ]);
 
         $nilai = [
@@ -88,7 +90,13 @@ class PengaturanController extends Controller
             $nilai[Setting::QRIS_PATH] = $request->file('qris')->storeAs('qris', 'qris-' . now()->format('YmdHis') . '.' . $request->file('qris')->extension(), 'public');
         }
 
+        if ($request->hasFile('logo')) {
+            GambarUpload::hapus(Setting::ambil(Setting::LOGO_PATH));
+            $nilai[Setting::LOGO_PATH] = $request->file('logo')->storeAs('logo', 'logo-' . now()->format('YmdHis') . '.' . $request->file('logo')->extension(), 'public');
+        }
+
         Setting::simpanBanyak($nilai);
+        Logo::lupakan();
 
         $admin->email = strtolower($data['admin_email']);
         if (filled($data['password_baru'] ?? null)) {
@@ -105,5 +113,14 @@ class PengaturanController extends Controller
         Setting::simpan(Setting::QRIS_PATH, null);
 
         return back()->with('sukses', 'Gambar QRIS dihapus.');
+    }
+
+    public function hapusLogo(): RedirectResponse
+    {
+        GambarUpload::hapus(Setting::ambil(Setting::LOGO_PATH));
+        Setting::simpan(Setting::LOGO_PATH, null);
+        Logo::lupakan();
+
+        return back()->with('sukses', 'Logo toko dihapus.');
     }
 }

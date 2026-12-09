@@ -17,6 +17,7 @@
 </style>
 </head>
 <body>
+    <x-brand-logo pdf style="float: right; width: 34px; height: 34px;"/>
     <h1>Rekap Reservasi · {{ \App\Support\Toko::nama() }}</h1>
     <p class="sub">Periode {{ $periode }} · Kategori: {{ $kategori }} · {{ count($baris) }} reservasi · dicetak {{ now()->locale('id')->translatedFormat('j F Y, H.i') }}</p>
     <table>

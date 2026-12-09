@@ -6,7 +6,7 @@
 @endphp
 
 @section('konten')
-<div x-data="{ modal: @js($modalAwal) }">
+<div x-data="{ modal: @js($modalAwal), hapus: null }">
     @if ($onboarding)
         <div class="kartu mb-6 flex flex-wrap items-center gap-4 p-5">
             <ol class="flex items-center gap-3 text-sm">
@@ -62,10 +62,7 @@
                     <a href="{{ route('dashboard.reservasi.create', ['pet' => $pet->id]) }}" class="btn-kuning w-full py-3">Buat reservasi untuk {{ $pet->nama_hewan }} <x-ikon nama="kalender-tambah"/></a>
                     <div class="mt-3 grid grid-cols-2 gap-2">
                         <button type="button" @click.stop="modal = 'edit-{{ $pet->id }}'" class="btn-garis">Edit</button>
-                        <form method="POST" action="{{ route('dashboard.pets.destroy', $pet) }}" onsubmit="return confirm(@js('Hapus ' . $pet->nama_hewan . ' dari Anabul Saya?'))">
-                            @csrf @method('DELETE')
-                            <button class="btn-merah w-full">Hapus</button>
-                        </form>
+                        <button type="button" @click.stop="hapus = @js(['nama' => $pet->nama_hewan, 'url' => route('dashboard.pets.destroy', $pet)])" class="btn-merah w-full">Hapus</button>
                     </div>
                 </div>
             </article>
@@ -106,6 +103,21 @@
             </form>
         </div>
     </template>
+
+    {{-- Modal konfirmasi hapus --}}
+    <div x-show="hapus" x-cloak x-transition.opacity class="fixed inset-0 z-[60] grid place-items-center bg-ink/40 p-4 backdrop-blur-[2px]" @keydown.escape.window="hapus = null">
+        <form method="POST" :action="hapus?.url" class="w-full max-w-md rounded-3xl bg-white p-6 text-center shadow-2xl" @click.outside="hapus = null"
+              role="alertdialog" aria-modal="true" aria-labelledby="hapus-judul" aria-describedby="hapus-teks">
+            @csrf @method('DELETE')
+            <span class="mx-auto grid h-14 w-14 place-items-center rounded-full bg-rose-50 text-rose-600"><x-ikon nama="peringatan" class="h-7 w-7"/></span>
+            <h2 id="hapus-judul" class="mt-4 text-lg font-semibold">Hapus data anabul?</h2>
+            <p id="hapus-teks" class="mt-2 text-sm text-stone-500">Data <b class="text-ink" x-text="hapus?.nama"></b> akan dihapus dari daftar Anabul Saya. Riwayat reservasi sebelumnya tetap tersimpan.</p>
+            <div class="mt-6 grid grid-cols-2 gap-2">
+                <button type="button" @click="hapus = null" class="btn-garis py-3">Batal</button>
+                <button class="btn border border-rose-700 bg-rose-700 py-3 text-white hover:bg-rose-800">Ya, Hapus</button>
+            </div>
+        </form>
+    </div>
 
     {{-- Modal edit --}}
     @foreach ($pets as $pet)

@@ -23,11 +23,19 @@
                 <x-ikon nama="cari" class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400"/>
                 <input name="q" value="{{ $filter['q'] }}" placeholder="Cari nama / no. HP / no. reservasi" class="input w-64 rounded-full py-2.5 pl-10">
             </label>
-            <input type="date" name="tanggal" value="{{ $filter['tanggal'] }}" onchange="this.form.submit()" class="input w-auto rounded-full py-2.5" aria-label="Filter tanggal">
+            @foreach (['date_from' => 'Dari tanggal', 'date_to' => 'Sampai tanggal'] as $k => $l)
+                <label class="flex items-center gap-2 rounded-full border border-garis bg-white py-0.5 pl-4 pr-1 text-xs font-semibold text-stone-500">
+                    {{ $l }}
+                    <input type="date" name="{{ $k }}" value="{{ $filter[$k] }}" onchange="this.form.submit()"
+                           @if ($k === 'date_from' && $filter['date_to']) max="{{ $filter['date_to'] }}" @elseif ($k === 'date_to' && $filter['date_from']) min="{{ $filter['date_from'] }}" @endif
+                           class="rounded-full border-0 bg-transparent py-2 pl-1 pr-3 text-sm font-normal text-ink focus:ring-0">
+                </label>
+            @endforeach
             <select name="sumber" onchange="this.form.submit()" class="input w-auto rounded-full py-2.5 pr-9" aria-label="Filter sumber">
                 <option value="">Semua sumber</option>
-                <option value="online" @selected($filter['sumber'] === 'online')>Online</option>
-                <option value="manual" @selected($filter['sumber'] === 'manual')>Manual</option>
+                @foreach (Reservation::LABEL_SUMBER as $k => $l)
+                    <option value="{{ $k }}" @selected($filter['sumber'] === $k)>{{ $l }}</option>
+                @endforeach
             </select>
             @if (array_filter($filter))<a href="{{ route('admin.reservasi.index') }}" class="text-sm font-semibold underline">Reset</a>@endif
         </form>
@@ -53,7 +61,7 @@
                 @forelse ($daftar as $r)
                     @php $url = route('admin.reservasi.index', [...request()->except('detail'), 'detail' => $r->id]); @endphp
                     <tr class="cursor-pointer hover:bg-cream/60 {{ $detail?->id === $r->id ? 'bg-hugo-soft/30' : '' }}" onclick="window.location='{{ $url }}'">
-                        <td class="px-4 py-3.5 font-semibold">{{ $r->nomor() }}@if ($r->isManual())<span class="badge badge-tanpa-titik mt-1 block w-fit bg-hugo-soft text-ink">Manual</span>@endif</td>
+                        <td class="px-4 py-3.5 font-semibold">{{ $r->nomor() }}<span @class(['badge badge-tanpa-titik mt-1 block w-fit', 'bg-hugo-soft text-ink' => $r->isManual(), 'bg-stone-100 text-stone-600' => ! $r->isManual()])>{{ $r->labelSumber() }}</span></td>
                         <td class="px-4 py-3.5">
                             <span class="flex items-center gap-3">
                                 <x-avatar-anabul :jenis="$r->jenis_hewan" class="h-8 w-8"/>
@@ -69,7 +77,10 @@
                         <td class="px-4 py-3.5">{{ $r->nominal_dp ? Format::rupiah($r->nominal_dp) : '—' }}</td>
                         <td class="px-4 py-3.5">
                             <x-status :status="$r->status"/>
-                            @if ($r->buktiDitolak())<span class="mt-1 block text-xs text-rose-700">Bukti ditolak</span>@endif
+                            @if ($r->buktiDitolak())
+                                <span class="badge badge-tanpa-titik mt-1 block w-fit bg-rose-100 text-rose-800">Upload ulang bukti</span>
+                                <span class="mt-0.5 block max-w-[180px] text-xs text-rose-700">Ditolak: {{ $r->alasan_tolak_bukti }}</span>
+                            @endif
                             @if ($r->status_refund === 'perlu_refund_manual')<span class="mt-1 block text-xs font-semibold text-rose-700">Perlu Refund Manual</span>@endif
                         </td>
                         <td class="px-4 py-3.5">
@@ -106,11 +117,11 @@
             <aside class="flex h-full w-full max-w-[540px] flex-col bg-white" role="dialog" aria-modal="true" aria-label="Detail reservasi {{ $r->nomor() }}">
                 <div class="flex items-start justify-between gap-3 border-b border-garis px-6 py-5">
                     <div>
-                        <h2 class="text-xl font-semibold">Reservasi {{ $r->nomor() }} @if ($r->isManual())<span class="badge badge-tanpa-titik ml-1 bg-hugo-soft text-ink">Manual · {{ $r->kanal_manual === 'telepon' ? 'Telepon' : 'Datang langsung' }}</span>@endif</h2>
+                        <h2 class="text-xl font-semibold">Reservasi {{ $r->nomor() }} <span @class(['badge badge-tanpa-titik ml-1', 'bg-hugo-soft text-ink' => $r->isManual(), 'bg-stone-100 text-stone-600' => ! $r->isManual()])>{{ $r->labelSumber() }}</span></h2>
                         <p class="text-xs text-stone-400">Dibuat {{ $r->created_at->locale('id')->translatedFormat('j M · H.i') }}</p>
                     </div>
                     <div class="flex items-center gap-2">
-                        <x-status :status="$r->status"/>
+                        <span class="flex flex-col items-end gap-1"><x-status :status="$r->status"/>@if ($r->buktiDitolak())<span class="badge badge-tanpa-titik bg-rose-100 text-rose-800">Upload ulang bukti</span>@endif</span>
                         <a href="{{ $tutupDetail }}" class="grid h-9 w-9 place-items-center rounded-full border border-garis" aria-label="Tutup"><x-ikon nama="silang" class="h-4 w-4"/></a>
                     </div>
                 </div>
@@ -122,7 +133,10 @@
                         </div>
                     @endif
                     @if ($r->buktiDitolak())
-                        <p class="rounded-xl bg-rose-50 px-4 py-3 text-xs text-rose-800">Bukti ditolak {{ $r->ditolak_at->locale('id')->translatedFormat('j M, H.i') }} · {{ $r->alasan_tolak_bukti }}. Menunggu pelanggan upload ulang.</p>
+                        <div class="rounded-xl bg-rose-50 px-4 py-3 text-xs text-rose-800">
+                            <p><b>Bukti ditolak {{ $r->ditolak_at->locale('id')->translatedFormat('j M, H.i') }}</b> · {{ $r->alasan_tolak_bukti }}. Menunggu pelanggan upload ulang bukti.</p>
+                            @if ($r->catatan_tolak_bukti)<p class="mt-1">Catatan: {{ $r->catatan_tolak_bukti }}</p>@endif
+                        </div>
                     @endif
 
                     <section>
@@ -364,7 +378,7 @@
     <div x-show="modal === 'manual'" x-cloak x-init="@if ($manualBuka) modal = 'manual' @endif" class="fixed inset-0 z-[70] flex justify-end bg-ink/40">
         <div class="flex-1" @click="modal = null"></div>
         <form method="POST" action="{{ route('admin.reservasi.store') }}" enctype="multipart/form-data" class="flex h-full w-full max-w-[640px] flex-col bg-white"
-              x-data="reservasiManual(@js(['paket' => $paket, 'checkout' => $checkout, 'url' => ['slot' => route('admin.reservasi.slot', [], false), 'kandang' => route('admin.reservasi.kandang', [], false)]]))"
+              x-data="reservasiManual(@js(['paket' => $paket, 'checkout' => $checkout, 'pelanggan' => $pelanggan, 'old' => (object) collect(old())->only(['tipe_pelanggan', 'user_id', 'pet_id', 'sumber', 'nama_pemilik', 'no_hp_pemilik', 'email_pemilik', 'nama_hewan', 'jenis_hewan', 'jenis_kelamin', 'berat_kg', 'ras', 'umur'])->all(), 'url' => ['slot' => route('admin.reservasi.slot', [], false), 'kandang' => route('admin.reservasi.kandang', [], false)]]))"
               x-effect="if (modal === 'manual' && !buka) buka = true">
             @csrf
             <div class="flex items-start justify-between border-b border-garis px-6 py-5">
@@ -377,33 +391,72 @@
                 @endif
 
                 <section>
-                    <p class="label-kecil">Sumber</p>
-                    <div class="mt-2 flex gap-2">
-                        <label><input type="radio" name="kanal_manual" value="datang" x-model="kanal" class="peer sr-only"><span class="{{ $pilKelas }}"><x-ikon nama="toko" class="h-4 w-4"/>Datang langsung</span></label>
-                        <label><input type="radio" name="kanal_manual" value="telepon" x-model="kanal" class="peer sr-only"><span class="{{ $pilKelas }}"><x-ikon nama="telepon" class="h-4 w-4"/>Telepon</span></label>
+                    <p class="label-kecil">Tipe pelanggan</p>
+                    <div class="mt-2 flex flex-wrap gap-2">
+                        <label><input type="radio" name="tipe_pelanggan" value="walkin" x-model="tipe" class="peer sr-only"><span class="{{ $pilKelas }}"><x-ikon nama="toko" class="h-4 w-4"/>Tamu Walk-in (Tanpa Akun)</span></label>
+                        <label><input type="radio" name="tipe_pelanggan" value="terdaftar" x-model="tipe" class="peer sr-only"><span class="{{ $pilKelas }}"><x-ikon nama="centang-bulat" class="h-4 w-4"/>Pelanggan Terdaftar</span></label>
+                    </div>
+                    <p class="mt-2 text-xs text-stone-500" x-show="tipe === 'walkin'">Data diisi manual. Tidak membuat akun baru.</p>
+                    <div x-show="tipe === 'terdaftar'" x-cloak class="mt-3">
+                        <input type="hidden" name="user_id" :value="tipe === 'terdaftar' ? (userId || '') : ''">
+                        <template x-if="pelanggan">
+                            <div class="flex items-center gap-3 rounded-2xl border border-ink bg-cream-100 px-4 py-3 text-sm">
+                                <span class="flex-1"><b class="block" x-text="pelanggan.nama"></b><span class="text-xs text-stone-500" x-text="pelanggan.hp + ' · ' + pelanggan.pets.length + ' anabul terdaftar'"></span></span>
+                                <button type="button" @click="userId = null; petId = null" class="text-xs font-semibold underline">Ganti</button>
+                            </div>
+                        </template>
+                        <div x-show="!pelanggan">
+                            <input type="search" x-model="cari" placeholder="Cari nama / no. HP pelanggan" aria-label="Cari pelanggan terdaftar" class="input">
+                            <div class="mt-2 max-h-56 divide-y divide-garis overflow-y-auto rounded-2xl border border-garis">
+                                <template x-for="u in hasilCari" :key="u.id">
+                                    <button type="button" @click="pilihPelanggan(u)" class="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-sm hover:bg-cream-100">
+                                        <b x-text="u.nama"></b><span class="text-xs text-stone-500" x-text="u.hp"></span>
+                                    </button>
+                                </template>
+                                <p x-show="!hasilCari.length" class="px-4 py-3 text-sm text-stone-500">Pelanggan tidak ditemukan.</p>
+                            </div>
+                        </div>
                     </div>
                 </section>
 
                 <section>
-                    <p class="label-kecil">Pelanggan</p>
+                    <p class="label-kecil">Sumber</p>
+                    <div class="mt-2 flex gap-2">
+                        <label><input type="radio" name="sumber" value="datang_langsung" x-model="sumber" class="peer sr-only"><span class="{{ $pilKelas }}"><x-ikon nama="toko" class="h-4 w-4"/>Datang Langsung</span></label>
+                        <label><input type="radio" name="sumber" value="telepon" x-model="sumber" class="peer sr-only"><span class="{{ $pilKelas }}"><x-ikon nama="telepon" class="h-4 w-4"/>Telepon</span></label>
+                    </div>
+                </section>
+
+                <section>
+                    <p class="label-kecil">Pemilik</p>
                     <div class="mt-2 grid gap-3 sm:grid-cols-3">
-                        <div><label class="label">Nama</label><input name="nama_pemilik" value="{{ old('nama_pemilik') }}" required class="input"></div>
-                        <div><label class="label">No. HP</label><input name="no_hp_pemilik" value="{{ old('no_hp_pemilik') }}" required inputmode="tel" placeholder="08xx-xxxx-xxxx" class="input"></div>
-                        <div><label class="label">Email (opsional)</label><input type="email" name="email_pemilik" value="{{ old('email_pemilik') }}" placeholder="Kirim report" class="input"></div>
+                        <div><label class="label">Nama Pemilik</label><input name="nama_pemilik" x-model="nama" required class="input"></div>
+                        <div><label class="label">No. HP</label><input name="no_hp_pemilik" x-model="hp" required inputmode="tel" placeholder="08xx-xxxx-xxxx" class="input"></div>
+                        <div><label class="label">Email (opsional)</label><input type="email" name="email_pemilik" x-model="email" placeholder="Kirim report" class="input"></div>
                     </div>
                 </section>
 
                 <section>
                     <p class="label-kecil">Hewan</p>
+                    <div x-show="tipe === 'terdaftar' && pelanggan" x-cloak class="mt-2">
+                        <input type="hidden" name="pet_id" :value="tipe === 'terdaftar' ? (petId || '') : ''">
+                        <p class="mb-1.5 text-xs text-stone-500">Pilih anabul milik pelanggan, atau isi anabul baru.</p>
+                        <div class="flex flex-wrap gap-2">
+                            <template x-for="p in (pelanggan?.pets || [])" :key="p.id">
+                                <button type="button" @click="pilihPet(p)" :class="petId === p.id && 'pil-aktif'" class="pil btn-kecil" x-text="p.nama_hewan + ' · ' + (p.jenis_hewan === 'anjing' ? 'Anjing' : 'Kucing')"></button>
+                            </template>
+                            <button type="button" @click="pilihPet(null)" :class="!petId && 'pil-aktif'" class="pil btn-kecil">+ Anabul baru</button>
+                        </div>
+                    </div>
                     <div class="mt-2 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-                        <div><label class="label">Nama hewan</label><input name="nama_hewan" value="{{ old('nama_hewan') }}" required class="input"></div>
-                        <div><label class="label">Berat (kg)</label><input name="berat_kg" x-model="berat" required inputmode="decimal" placeholder="3,8" class="input"></div>
-                        <div class="flex items-end gap-2">
+                        <div><label class="label">Nama hewan</label><input name="nama_hewan" x-model="namaHewan" :readonly="!!petId" required class="input read-only:bg-cream-100 read-only:text-stone-500"></div>
+                        <div><label class="label">Berat (kg)</label><input name="berat_kg" x-model="berat" :readonly="!!petId" required inputmode="decimal" placeholder="3,8" class="input read-only:bg-cream-100 read-only:text-stone-500"></div>
+                        <div class="flex items-end gap-2" :class="petId && 'pointer-events-none opacity-60'">
                             <label><input type="radio" name="jenis_hewan" value="anjing" x-model="jenis" class="peer sr-only"><span class="{{ $pilKelas }}">Anjing</span></label>
                             <label><input type="radio" name="jenis_hewan" value="kucing" x-model="jenis" class="peer sr-only"><span class="{{ $pilKelas }}">Kucing</span></label>
                         </div>
-                        <div><label class="label">Ras</label><input name="ras" value="{{ old('ras') }}" class="input" placeholder="Domestik"></div>
-                        <div><label class="label">Umur</label><input name="umur" value="{{ old('umur') }}" class="input" placeholder="2 tahun"></div>
+                        <div><label class="label">Ras</label><input name="ras" x-model="ras" :readonly="!!petId" class="input read-only:bg-cream-100 read-only:text-stone-500" placeholder="Domestik"></div>
+                        <div><label class="label">Umur</label><input name="umur" x-model="umur" :readonly="!!petId" class="input read-only:bg-cream-100 read-only:text-stone-500" placeholder="2 tahun"></div>
                         <div class="flex items-end gap-2">
                             <label><input type="radio" name="jenis_kelamin" value="jantan" x-model="kelamin" class="peer sr-only"><span class="{{ $pilKelas }}">Jantan</span></label>
                             <label><input type="radio" name="jenis_kelamin" value="betina" x-model="kelamin" class="peer sr-only"><span class="{{ $pilKelas }}">Betina</span></label>
@@ -511,7 +564,7 @@
                 </section>
             </div>
             <div class="flex items-center gap-3 border-t border-garis px-6 py-4">
-                <p class="mr-auto text-xs text-stone-500">Reservasi tercatat sebagai "Manual" di laporan.</p>
+                <p class="mr-auto text-xs text-stone-500">Tercatat sesuai sumber (Datang Langsung / Telepon) di laporan.</p>
                 <button type="button" @click="modal = null" class="btn-garis">Batal</button>
                 <button class="btn-kuning">Simpan reservasi</button>
             </div>

@@ -11,7 +11,7 @@ return [
     // Nomor WhatsApp konsultasi, format internasional tanpa "+"
     'wa_admin' => '6281286661860',
     'telepon' => '0812 8666 1860',
-    'email' => 'halo@hugopetshop.com',
+    'email' => 'hugopetshoppwt@gmail.com',
     'instagram' => '@hugo.petshop',
 
     'alamat' => 'Jl. Pasar Wage No. 11, Kauman Lama, Purwokerto Lor, Purwokerto Timur, Banyumas 53114',
@@ -35,8 +35,8 @@ return [
 
     'rekening' => [
         'bank' => 'BCA',
-        'nomor' => '1234567890',
-        'atas_nama' => 'Hugo Petshop',
+        'nomor' => '0462426036',
+        'atas_nama' => 'Julio Adinugroho',
     ],
 
     'booking' => [

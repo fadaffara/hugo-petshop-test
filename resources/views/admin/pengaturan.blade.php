@@ -32,6 +32,22 @@
                     <div><label class="label">Email toko</label><input type="email" name="toko_email" value="{{ old('toko_email', $toko['email']) }}" class="input">{!! $err('toko_email') !!}</div>
                 </div>
                 <label class="label mt-3">Jam buka</label><input name="toko_jam_buka" value="{{ old('toko_jam_buka', $toko['jam_buka']) }}" class="input">{!! $err('toko_jam_buka') !!}
+                <p class="label mt-4">Logo toko</p>
+                <div class="flex flex-wrap items-start gap-4" x-data="unggah(2)">
+                    <div class="grid h-20 w-20 place-items-center overflow-hidden rounded-full border border-garis bg-cream-100">
+                        <img x-show="pratinjau" :src="pratinjau" class="h-full w-full object-contain" alt="">
+                        <x-brand-logo x-show="!pratinjau" class="h-full w-full"/>
+                    </div>
+                    <div class="flex-1">
+                        <label class="btn-garis cursor-pointer">{{ $toko['logo'] ? 'Ganti logo' : 'Upload logo' }}<input type="file" name="logo" x-ref="berkas" accept="image/png,image/jpeg,image/webp" class="sr-only" @change="pilih"></label>
+                        <p class="mt-2 text-xs text-stone-400" x-text="nama ? nama + ' · tersimpan saat klik Simpan perubahan' : 'PNG / JPG / WEBP persegi · maks 2 MB. Dipakai di semua halaman, favicon, dan PDF.'"></p>
+                        <p x-show="galat" class="galat" x-text="galat"></p>
+                        {!! $err('logo') !!}
+                        @if ($toko['logo'])
+                            <button type="submit" form="hapus-logo" class="mt-2 text-xs font-semibold text-rose-700 underline" onclick="return confirm('Hapus logo toko?')">Hapus logo</button>
+                        @endif
+                    </div>
+                </div>
             </section>
 
             <section class="kartu p-5">
@@ -116,5 +132,8 @@
 </form>
 @if ($dp['qris'])
     <form id="hapus-qris" method="POST" action="{{ route('admin.pengaturan.qris.hapus') }}" class="hidden">@csrf @method('DELETE')</form>
+@endif
+@if ($toko['logo'])
+    <form id="hapus-logo" method="POST" action="{{ route('admin.pengaturan.logo.hapus') }}" class="hidden">@csrf @method('DELETE')</form>
 @endif
 @endsection

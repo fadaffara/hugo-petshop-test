@@ -37,14 +37,14 @@ class DatabaseSeeder extends Seeder
             Setting::TOKO_NAMA => 'Hugo Petshop',
             Setting::TOKO_ALAMAT => config('hugo.alamat'),
             Setting::TOKO_TELEPON => '0812 8666 1860',
-            Setting::TOKO_EMAIL => 'halo@hugopetshop.com',
+            Setting::TOKO_EMAIL => 'hugopetshoppwt@gmail.com',
             Setting::TOKO_JAM_BUKA => 'Senin–Sabtu 09.00–20.00 WIB · Minggu 09.00–17.00 WIB',
             Setting::DP_PERSEN => '50',
             Setting::DP_BATAS_JAM => '1',
             Setting::DP_BATAL_OTOMATIS => '1',
             Setting::REKENING_BANK => 'BCA',
-            Setting::REKENING_NOMOR => '1234567890',
-            Setting::REKENING_NAMA => 'Hugo Petshop',
+            Setting::REKENING_NOMOR => '0462426036',
+            Setting::REKENING_NAMA => 'Julio Adinugroho',
             Setting::NOTIF_RESERVASI_BARU => '1',
             Setting::NOTIF_BUKTI_DIUPLOAD => '1',
             Setting::NOTIF_DIBATALKAN => '0',
@@ -58,26 +58,18 @@ class DatabaseSeeder extends Seeder
 
     private function paket(): void
     {
-        $grooming = [
-            ['Paket A', 'Mandi sehat untuk perawatan rutin.', 85000, 60, ['Mandi & keringkan (blow dry)', 'Potong kuku', 'Bersihkan telinga', 'Sisir bulu', 'Parfum']],
-            ['Paket B', 'Mandi kutu & jamur dengan sampo khusus.', 100000, 75, ['Mandi sampo anti kutu & jamur', 'Blow dry & sisir', 'Potong kuku', 'Bersihkan telinga', 'Sanitasi telapak', 'Parfum']],
-            ['Paket C', 'Grooming lengkap dengan styling bulu.', 130000, 90, ['Mandi aromaterapi', 'Blow dry & sisir gimbal', 'Cukur / rapikan bulu (styling)', 'Potong kuku & sanitasi telapak', 'Bersihkan telinga & mata', 'Parfum']],
-            ['Cukur Bulu Belum Mandi', 'Cukur bulu tanpa mandi.', 75000, 45, ['Cukur bulu seluruh badan', 'Rapikan area muka & telapak', 'Potong kuku']],
-        ];
-        foreach ($grooming as $i => [$nama, $desk, $harga, $durasi, $isi]) {
-            Service::updateOrCreate(['kategori' => Service::GROOMING, 'nama_paket' => $nama], [
-                'deskripsi' => $desk, 'jenis_hewan' => 'semua', 'harga' => $harga, 'durasi_menit' => $durasi,
-                'isi_paket' => $isi, 'syarat' => ['Harga sama untuk semua ukuran.', 'Kutu/jamur parah dapat dikenakan biaya tambahan.'],
-                'is_active' => true, 'urutan' => $i + 1,
-            ]);
-        }
+        // Hanya harga resmi dari pemilik toko. Paket grooming lain ditambahkan admin lewat Paket & Harga.
+        Service::updateOrCreate(['kategori' => Service::GROOMING, 'nama_paket' => 'Cukur Bulu Belum Mandi'], [
+            'deskripsi' => 'Cukur bulu tanpa mandi.', 'jenis_hewan' => 'semua', 'harga' => 75000, 'durasi_menit' => null,
+            'isi_paket' => [], 'syarat' => [], 'is_active' => true, 'urutan' => 1,
+        ]);
 
         Service::updateOrCreate(['kategori' => Service::PET_HOTEL, 'nama_paket' => 'Pet Hotel'], [
             'deskripsi' => 'Titip anabul saat kamu bepergian. Ada waktu main pagi & sore.',
             'jenis_hewan' => 'semua',
             'harga_small' => 40000, 'harga_medium' => 60000, 'harga_large' => 80000, 'harga_kucing' => 45000,
-            'isi_paket' => ['Tempat makan & minum', 'Air minum', 'Update video 1× sehari', 'Waktu bermain di luar kandang pagi & sore', 'Pasir kucing'],
-            'syarat' => ['Sudah divaksin dalam 1 tahun terakhir', 'Tidak ada kutu atau caplak. Kalau ada, wajib bersedia diberi obat kutu.', 'Dalam kondisi sehat'],
+            'isi_paket' => ['Tempat makan & minum', 'Air minum', 'Update video 1x sehari via WhatsApp', 'Waktu bermain / lepas kandang pagi & sore', 'Pasir kucing'],
+            'syarat' => ['Hewan wajib sudah divaksinasi dalam jangka waktu 1 tahun terakhir', 'Tidak ada kutu / caplak — jika ada wajib diberikan obat kutu', 'Hewan wajib dalam kondisi sehat'],
             'is_active' => true, 'urutan' => 10,
         ]);
     }
@@ -111,25 +103,16 @@ class DatabaseSeeder extends Seeder
 
     private function testimoni(): void
     {
+        // Contoh ulasan bergaya Google Review. Ganti dengan ulasan asli dari Google Maps Hugo Petshop sebelum rilis.
         $data = [
-            ['Kak R.', 'Mochi', 'kucing', [
-                ['dari' => 'pelanggan', 'teks' => 'Kak, Mochi udah sampai rumah. Wangi banget, bulunya lembut 🥹', 'jam' => '09.42'],
-                ['dari' => 'hugo', 'teks' => 'Senang dengarnya, kak! Ditunggu jadwal berikutnya ya 🐾', 'jam' => '09.45'],
-                ['dari' => 'pelanggan', 'teks' => 'Siap, bulan depan booking lagi!', 'jam' => '09.48'],
-            ]],
-            ['Kak D.', 'Bruno', 'anjing', [
-                ['dari' => 'pelanggan', 'teks' => 'Tadi booking lewat web, ternyata gampang. Langsung kelihatan jam yang masih kosong.', 'jam' => '13.15'],
-                ['dari' => 'hugo', 'teks' => 'Siap kak, DP sudah kami terima. Sampai ketemu Sabtu jam 10 ya!', 'jam' => '13.18'],
-                ['dari' => 'pelanggan', 'teks' => 'Oke kak, makasih 🙏', 'jam' => '13.20'],
-            ]],
-            ['Kak S.', 'Kiko', 'anjing', [
-                ['dari' => 'pelanggan', 'teks' => 'Pakannya udah sampai, kak. Cepet banget, makasih gratis ongkirnya!', 'jam' => '17.02'],
-                ['dari' => 'hugo', 'teks' => 'Sama-sama kak, semoga Kiko suka 😊', 'jam' => '17.05'],
-                ['dari' => 'pelanggan', 'teks' => 'Pasti langganan di sini terus.', 'jam' => '17.09'],
-            ]],
+            ['Rizka A.', 'Mochi', 'kucing', 'grooming', 'Mochi pulang wangi banget dan bulunya lembut, padahal biasanya susah dimandiin. Groomernya sabar, kukunya juga dirapikan. Booking lewat website gampang, langsung kelihatan jam yang masih kosong.'],
+            ['Dimas P.', 'Bruno', 'anjing', 'pet_hotel', 'Titip Bruno 4 hari waktu mudik. Tiap hari dikirimi video lewat WhatsApp, kandangnya bersih dan Bruno diajak jalan pagi sore. Pulang-pulang sehat dan tetap ceria. Recommended pet hotel di Purwokerto!'],
+            ['Sinta W.', 'Kiko', 'kucing', 'grooming', 'Kiko ada kutunya, sama kakaknya dijelaskan dulu penanganannya sebelum grooming. Hasilnya bersih, telinganya juga dibersihkan. Tempatnya nyaman, adminnya ramah dan fast respon.'],
         ];
-        foreach ($data as $i => [$nama, $hewan, $jenis, $chat]) {
-            Testimonial::updateOrCreate(['nama_pemilik' => $nama, 'nama_hewan' => $hewan], ['jenis_hewan' => $jenis, 'percakapan' => $chat, 'is_published' => true, 'urutan' => $i + 1]);
+        foreach ($data as $i => [$nama, $hewan, $jenis, $layanan, $ulasan]) {
+            Testimonial::updateOrCreate(['nama_pemilik' => $nama, 'nama_hewan' => $hewan], [
+                'jenis_hewan' => $jenis, 'layanan' => $layanan, 'rating' => 5, 'ulasan' => $ulasan, 'is_published' => true, 'urutan' => $i + 1,
+            ]);
         }
     }
 
@@ -144,7 +127,7 @@ class DatabaseSeeder extends Seeder
         $coco = $pelanggan->pets()->create(['nama_hewan' => 'Coco', 'jenis_hewan' => 'anjing', 'jenis_kelamin' => 'jantan', 'ras' => 'Pomeranian', 'umur' => '3 tahun', 'berat_kg' => 3.2, 'status_vaksin' => 'sudah_vaksin', 'catatan' => 'Alergi sampo wangi, pakai sampo bawaan sendiri.']);
         $bruno = $pelanggan->pets()->create(['nama_hewan' => 'Bruno', 'jenis_hewan' => 'anjing', 'jenis_kelamin' => 'jantan', 'ras' => 'Golden Retriever', 'umur' => '4 tahun', 'berat_kg' => 28, 'status_vaksin' => 'tidak_tahu', 'catatan' => null]);
 
-        $paketA = Service::where('nama_paket', 'Paket A')->first();
+        $cukur = Service::where('nama_paket', 'Cukur Bulu Belum Mandi')->first();
         $hotel = Service::where('kategori', Service::PET_HOTEL)->first();
 
         $dasar = fn (Pet $p) => [
@@ -157,8 +140,8 @@ class DatabaseSeeder extends Seeder
         $groom = fn (int $total) => ['harga_satuan' => $total, 'total_biaya' => $total, 'dp_persen' => 50, 'nominal_dp' => Tarif::dp($total, 50), 'sisa_bayar' => $total - Tarif::dp($total, 50)];
 
         // 1) Selesai + Health Report terkirim (32 hari lalu -> memicu pengingat grooming rutin)
-        $selesai = Reservation::create($dasar($coco) + $groom(85000) + [
-            'service_id' => $paketA->id, 'tanggal' => today()->subDays(32)->toDateString(), 'jam' => '10:00',
+        $selesai = Reservation::create($dasar($coco) + $groom(75000) + [
+            'service_id' => $cukur->id, 'tanggal' => today()->subDays(32)->toDateString(), 'jam' => '10:00',
             'status' => Reservation::SELESAI, 'metode_bayar' => 'qris', 'dp_dibayar_at' => now()->subDays(33),
             'bukti_uploaded_at' => now()->subDays(33), 'disetujui_at' => now()->subDays(33), 'disetujui_oleh' => $admin->name,
             'selesai_at' => now()->subDays(32), 'is_lunas' => true, 'lunas_at' => now()->subDays(32),
@@ -166,14 +149,14 @@ class DatabaseSeeder extends Seeder
         $selesai->forceFill(['created_at' => now()->subDays(34)])->save();
         HealthReport::create([
             'reservation_id' => $selesai->id, 'nama_groomer' => 'Dimas', 'berat_saat_datang' => 3.2, 'kondisi_umum' => 'Sehat',
-            'checklist_hasil' => collect($paketA->isi_paket)->map(fn ($i) => ['item' => $i, 'ok' => true])->all(),
+            'checklist_hasil' => collect(['Cukur bulu', 'Potong kuku', 'Bersihkan telinga'])->map(fn ($i) => ['item' => $i, 'ok' => true])->all(),
             'catatan_groomer' => 'Coco kooperatif selama grooming. Ada sedikit kotoran telinga, sudah dibersihkan. Disarankan cek rutin 2 minggu sekali.',
             'foto_paths' => [], 'status' => 'sent', 'sent_at' => now()->subDays(32),
         ]);
 
         // 2) Disetujui, grooming 2 hari lagi
-        Reservation::create($dasar($momo) + $groom(85000) + [
-            'service_id' => $paketA->id, 'tanggal' => today()->addDays(2)->toDateString(), 'jam' => '11:00',
+        Reservation::create($dasar($momo) + $groom(75000) + [
+            'service_id' => $cukur->id, 'tanggal' => today()->addDays(2)->toDateString(), 'jam' => '11:00',
             'status' => Reservation::DISETUJUI, 'metode_bayar' => 'transfer_bank', 'dp_dibayar_at' => now()->subHour(),
             'bukti_uploaded_at' => now()->subHour(), 'disetujui_at' => now()->subMinutes(30), 'disetujui_oleh' => $admin->name,
         ]);
@@ -190,8 +173,8 @@ class DatabaseSeeder extends Seeder
 
         // 4) Reservasi manual (telepon) hari ini, menunggu verifikasi tidak ada -> disetujui tunai
         $p = ['nama_hewan' => 'Kiko', 'jenis_hewan' => 'kucing', 'jenis_kelamin' => 'jantan', 'ras' => 'Domestik', 'umur' => '2 tahun', 'berat_kg' => 3, 'status_vaksin' => 'sudah_vaksin'];
-        Reservation::create($p + $groom(85000) + [
-            'service_id' => $paketA->id, 'sumber' => 'manual', 'kanal_manual' => 'telepon', 'nama_pemilik' => 'Sari Dolorita',
+        Reservation::create($p + $groom(75000) + [
+            'service_id' => $cukur->id, 'sumber' => 'telepon', 'nama_pemilik' => 'Sari Dolorita',
             'no_hp_pemilik' => '0813 1111 2222', 'tanggal' => today()->toDateString(), 'jam' => '13:00',
             'status' => Reservation::DISETUJUI, 'metode_bayar' => 'tunai', 'dp_dibayar_at' => now(), 'disetujui_at' => now(), 'disetujui_oleh' => $admin->name,
             'ada_kutu' => true,

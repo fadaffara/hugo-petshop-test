@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Pet;
 use App\Models\Reservation;
 use App\Models\ScheduleSetting;
 use App\Models\Service;
@@ -30,8 +31,12 @@ class ReservasiController extends Controller
         Reservation::batalkanKedaluwarsa();
 
         $q = trim((string) $request->query('q'));
-        $tanggal = $request->query('tanggal');
-        $sumber = in_array($request->query('sumber'), ['online', 'manual'], true) ? $request->query('sumber') : null;
+        $tgl = fn (string $k) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query($k)) ? $request->query($k) : null;
+        [$dari, $sampai] = [$tgl('date_from'), $tgl('date_to')];
+        if ($dari && $sampai && $dari > $sampai) {
+            [$dari, $sampai] = [$sampai, $dari];
+        }
+        $sumber = array_key_exists((string) $request->query('sumber'), Reservation::LABEL_SUMBER) ? $request->query('sumber') : null;
         $status = array_key_exists((string) $request->query('status'), Reservation::LABEL_STATUS) ? $request->query('status') : null;
 
         $daftar = Reservation::with(['service', 'user'])
@@ -45,9 +50,9 @@ class ReservasiController extends Controller
                     }
                 });
             })
-            ->when($tanggal && preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal), fn ($w) => $w->where(function ($s) use ($tanggal) {
-                $s->whereDate('tanggal', $tanggal)->orWhere(fn ($p) => $p->whereDate('tanggal', '<=', $tanggal)->whereDate('tanggal_checkout', '>=', $tanggal));
-            }))
+            // Rentang dihitung tumpang-tindih: grooming = tanggalnya, Pet Hotel = check-in s/d check-out
+            ->when($dari, fn ($w) => $w->whereRaw('COALESCE(tanggal_checkout, tanggal) >= ?', [$dari]))
+            ->when($sampai, fn ($w) => $w->whereDate('tanggal', '<=', $sampai))
             ->when($sumber, fn ($w) => $w->where('sumber', $sumber))
             ->when($status, fn ($w) => $w->where('status', $status))
             ->latest('id')->paginate(10)->withQueryString();
@@ -58,7 +63,11 @@ class ReservasiController extends Controller
         return view('admin.reservasi.index', [
             'daftar' => $daftar,
             'detail' => $detail,
-            'filter' => compact('q', 'tanggal', 'sumber', 'status'),
+            'filter' => ['q' => $q, 'date_from' => $dari, 'date_to' => $sampai, 'sumber' => $sumber, 'status' => $status],
+            'pelanggan' => User::where('role', User::ROLE_CUSTOMER)->with('pets')->orderBy('name')->get()->map(fn (User $u) => [
+                'id' => $u->id, 'nama' => $u->name, 'hp' => Format::nomorWaTampil($u->no_wa ?? ''), 'email' => $u->email,
+                'pets' => $u->pets->map(fn (Pet $p) => $p->only(['id', 'nama_hewan', 'jenis_hewan', 'jenis_kelamin', 'ras', 'umur', 'berat_kg', 'status_vaksin']))->values(),
+            ])->values(),
             'paket' => Service::aktif()->orderBy('urutan')->get()->map->untukJs()->values(),
             'rekening' => Toko::rekeningTeks(),
             'checkout' => ScheduleSetting::hm($set->checkout_batas),
@@ -87,7 +96,10 @@ class ReservasiController extends Controller
         }
 
         $data = $request->validateWithBag('manual', [
-            'kanal_manual' => ['required', Rule::in(['datang', 'telepon'])],
+            'sumber' => ['required', Rule::in(['datang_langsung', 'telepon'])],
+            'tipe_pelanggan' => ['required', Rule::in(['walkin', 'terdaftar'])],
+            'user_id' => ['nullable', 'required_if:tipe_pelanggan,terdaftar', Rule::exists('users', 'id')->where('role', User::ROLE_CUSTOMER)],
+            'pet_id' => ['nullable', 'integer'],
             'nama_pemilik' => ['required', 'string', 'max:100'],
             'no_hp_pemilik' => ['required', 'string', 'regex:/^[0-9+\s-]{8,20}$/'],
             'email_pemilik' => ['nullable', 'email', 'max:255'],
@@ -111,10 +123,22 @@ class ReservasiController extends Controller
             'nama_pengirim' => ['nullable', 'string', 'max:100'],
             'bank_pengirim' => ['nullable', 'string', 'max:60'],
             'bukti' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
-        ], PesanValidasi::id() + ['no_hp_pemilik.regex' => 'No. HP tidak valid.', 'tanggal_checkout.after' => 'Check-out harus setelah check-in.'], [
+        ], PesanValidasi::id() + ['no_hp_pemilik.regex' => 'No. HP tidak valid.', 'tanggal_checkout.after' => 'Check-out harus setelah check-in.', 'user_id.required_if' => 'Pilih pelanggan terdaftar.', 'user_id.exists' => 'Pelanggan tidak ditemukan.'], [
             'nama_pemilik' => 'Nama', 'no_hp_pemilik' => 'No. HP', 'nama_hewan' => 'Nama hewan', 'berat_kg' => 'Berat',
             'service_id' => 'Paket', 'tanggal' => 'Tanggal', 'jam' => 'Jam', 'pembayaran' => 'Pembayaran',
         ]);
+
+        // Pelanggan terdaftar: reservasi terhubung ke akun (& anabul terdaftar bila dipilih). Walk-in: tanpa akun, tidak membuat user.
+        $akun = $data['tipe_pelanggan'] === 'terdaftar' ? User::find($data['user_id']) : null;
+        $pet = null;
+        if ($akun && filled($data['pet_id'] ?? null)) {
+            $pet = $akun->pets()->find($data['pet_id']);
+            if (! $pet) {
+                return back()->withInput()->withErrors(['pet_id' => 'Anabul tidak terdaftar pada akun pelanggan ini.'], 'manual');
+            }
+            // Data anabul diambil dari profilnya agar sama dengan yang dilihat pelanggan
+            $data = array_merge($data, array_filter($pet->only(['nama_hewan', 'jenis_hewan', 'jenis_kelamin', 'ras', 'umur', 'berat_kg']), fn ($v) => $v !== null));
+        }
 
         $service = Service::findOrFail($data['service_id']);
         if (! $service->cocokUntuk($data['jenis_hewan'])) {
@@ -128,15 +152,14 @@ class ReservasiController extends Controller
         }
 
         $sudahBayar = $data['pembayaran'] !== 'belum';
-        $akun = filled($data['email_pemilik'] ?? null)
-            ? User::where('email', strtolower($data['email_pemilik']))->where('role', User::ROLE_CUSTOMER)->first() : null;
 
         $r = $this->alur->buat([...$data,
             'service' => $service,
             'user_id' => $akun?->id,
-            'sumber' => 'manual',
+            'pet_id' => $pet?->id,
+            'email_pemilik' => ($data['email_pemilik'] ?? null) ?: $akun?->email,
             'no_hp_pemilik' => Format::nomorWaTampil($data['no_hp_pemilik']),
-            'status_vaksin' => $data['vaksin_valid'] ? 'sudah_vaksin' : 'belum_vaksin',
+            'status_vaksin' => $pet?->status_vaksin ?? ($data['vaksin_valid'] ? 'sudah_vaksin' : 'belum_vaksin'),
             'opsi_bayar' => 'dp',
             'metode_bayar' => match ($data['pembayaran']) { 'tunai' => 'tunai', 'transfer' => 'transfer_bank', default => null },
             'status_awal' => $sudahBayar ? Reservation::DISETUJUI : 'auto',

@@ -121,6 +121,17 @@ export default function daftarKomponen(Alpine) {
         // ----- tarif
         get ukuranPet() { return this.pet ? ukuran(this.pet.jenis, this.pet.berat_kg) : null; },
         get labelUkuran() { return this.ukuranPet ? LABEL_UKURAN[this.ukuranPet] : '—'; },
+        /** Preview Langkah 1: tarif per hari (Pet Hotel) atau harga paket grooming termurah untuk anabul ini. */
+        get tarifDasar() {
+            if (!this.pet || !this.layanan) return null;
+            if (this.layanan === 'pet_hotel') {
+                const h = this.paket.find((p) => p.kategori === 'pet_hotel');
+                const harga = h ? Number(h['harga_' + this.ukuranPet] || 0) : 0;
+                return harga ? LABEL_UKURAN[this.ukuranPet].replace(/\s*\(.*\)$/, '') + ' · ' + rupiah(harga) + ' / hari' : null;
+            }
+            const harga = this.daftarPaket.map((p) => Number(p.harga || 0)).filter(Boolean);
+            return harga.length ? 'Mulai ' + rupiah(Math.min(...harga)) : null;
+        },
         hargaPaket(p) {
             if (!p) return 0;
             if (p.kategori === 'grooming') return Number(p.harga || 0);
@@ -282,8 +293,13 @@ export default function daftarKomponen(Alpine) {
     /* ---------- Admin: tambah reservasi manual ---------- */
     Alpine.data('reservasiManual', (cfg) => ({
         buka: cfg.buka || false,
-        kanal: 'datang',
-        jenis: 'kucing', kelamin: 'jantan', berat: '',
+        sumber: cfg.old.sumber || 'datang_langsung',
+        // Tipe pelanggan: walkin (tanpa akun) / terdaftar (akun customer + anabulnya)
+        tipe: cfg.old.tipe_pelanggan || 'walkin',
+        cari: '', userId: Number(cfg.old.user_id) || null, petId: Number(cfg.old.pet_id) || null,
+        nama: cfg.old.nama_pemilik || '', hp: cfg.old.no_hp_pemilik || '', email: cfg.old.email_pemilik || '',
+        namaHewan: cfg.old.nama_hewan || '', ras: cfg.old.ras || '', umur: cfg.old.umur || '',
+        jenis: cfg.old.jenis_hewan || 'kucing', kelamin: cfg.old.jenis_kelamin || 'jantan', berat: cfg.old.berat_kg || '',
         skr: { kondisi_sehat: '1', vaksin_valid: '1', ada_kutu: '0', galak_agresif: '0' },
         layanan: 'grooming',
         paketId: null,
@@ -295,9 +311,27 @@ export default function daftarKomponen(Alpine) {
             this.$watch('layanan', () => { this.paketId = null; this.muat(); });
             this.$watch('jenis', () => { if (this.layanan === 'pet_hotel') this.muatMalam(); });
             this.$watch('buka', (v) => { if (v) this.muat(); });
+            this.$watch('tipe', (v) => { if (v === 'walkin') { this.userId = null; this.petId = null; } });
             if (this.buka) this.muat();
         },
         muat() { this.layanan === 'grooming' ? this.muatSlot() : this.muatMalam(); },
+        get pelanggan() { return cfg.pelanggan.find((u) => u.id === this.userId) || null; },
+        get hasilCari() {
+            const q = this.cari.trim().toLowerCase();
+            const digit = q.replace(/\D/g, '');
+            return cfg.pelanggan.filter((u) => !q || u.nama.toLowerCase().includes(q) || (digit && u.hp.replace(/\D/g, '').includes(digit))).slice(0, 8);
+        },
+        pilihPelanggan(u) {
+            this.userId = u.id; this.petId = null; this.cari = '';
+            this.nama = u.nama; this.hp = u.hp; this.email = u.email || '';
+        },
+        pilihPet(p) {
+            if (!p) { this.petId = null; this.namaHewan = ''; this.ras = ''; this.umur = ''; this.berat = ''; return; }
+            this.petId = p.id; this.namaHewan = p.nama_hewan; this.jenis = p.jenis_hewan;
+            this.kelamin = p.jenis_kelamin || this.kelamin; this.ras = p.ras || ''; this.umur = p.umur || '';
+            this.berat = String(p.berat_kg).replace('.', ',');
+            this.skr.vaksin_valid = p.status_vaksin === 'sudah_vaksin' ? '1' : '0';
+        },
         get daftarPaket() {
             return cfg.paket.filter((p) => p.kategori === this.layanan && (this.layanan === 'pet_hotel' || p.jenis_hewan === 'semua' || p.jenis_hewan === this.jenis));
         },
@@ -372,5 +406,21 @@ export default function daftarKomponen(Alpine) {
             this.memuat = false;
         },
         unduh(jenis) { if (this.valid) window.location.href = (jenis === 'pdf' ? cfg.url.pdf : cfg.url.xlsx) + '?' + this.params; },
+    }));
+
+    /* ---------- Galeri fasilitas landing page (slide utama + filter + thumbnail) ---------- */
+    Alpine.data('galeriFasilitas', (kategori, label) => ({
+        kategori, label, aktif: 0, semua: false,
+        get kat() { return this.kategori[this.aktif]; },
+        get jumlah() { return this.kategori.filter((k) => k === this.kat).length; },
+        get posisi() { return this.kategori.slice(0, this.aktif + 1).filter((k) => k === this.kat).length; },
+        geser(arah) {
+            const n = this.kategori.length;
+            if (n) this.aktif = (this.aktif + arah + n) % n;
+        },
+        pilihKat(k) {
+            const i = this.kategori.indexOf(k);
+            if (i >= 0) this.aktif = i;
+        },
     }));
 }

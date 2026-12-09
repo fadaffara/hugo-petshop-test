@@ -26,6 +26,7 @@
 </head>
 <body>
     <div class="kepala">
+        <x-brand-logo pdf style="float: right; width: 38px; height: 38px;"/>
         <h1>HEALTHY REPORT CARD</h1>
         <p><b>{{ $r->nama_hewan }}</b> · {{ $r->isPetHotel() ? 'Pet Hotel' : 'Grooming' }} · {{ $r->labelPaket() }} · {{ ($r->selesai_at ?? $r->tanggal)->locale('id')->translatedFormat('j F Y') }} · {{ $r->nomor() }}</p>
     </div>

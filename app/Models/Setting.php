@@ -14,6 +14,9 @@ class Setting extends Model
     /** Path (disk "public") gambar QR Code QRIS toko. */
     public const QRIS_PATH = 'qris_path';
 
+    /** Path (disk "public") logo toko. Kosong = public/images/logo-hugo.* atau SVG bawaan. */
+    public const LOGO_PATH = 'logo_path';
+
     // Profil toko
     public const TOKO_NAMA = 'toko_nama';
     public const TOKO_ALAMAT = 'toko_alamat';

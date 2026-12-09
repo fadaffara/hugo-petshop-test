@@ -117,6 +117,7 @@ Route::middleware(['auth', EnsureRole::class . ':' . User::ROLE_ADMIN])->prefix(
     Route::get('settings', [Admin\PengaturanController::class, 'index'])->name('pengaturan.index');
     Route::put('settings', [Admin\PengaturanController::class, 'simpan'])->name('pengaturan.simpan');
     Route::delete('settings/qris', [Admin\PengaturanController::class, 'hapusQris'])->name('pengaturan.qris.hapus');
+    Route::delete('settings/logo', [Admin\PengaturanController::class, 'hapusLogo'])->name('pengaturan.logo.hapus');
 });
 
 require __DIR__ . '/auth.php';

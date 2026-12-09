@@ -59,7 +59,7 @@ class RekapController extends Controller
             $r->total_biaya,
             $r->nominal_dp,
             $r->labelStatus(),
-            $r->sumber === 'manual' ? 'Manual' : 'Online',
+            $r->labelSumber(),
         ])->all();
     }
 

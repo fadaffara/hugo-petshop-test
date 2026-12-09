@@ -43,7 +43,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="noindex, nofollow">
     <title>@yield('judul', 'Dashboard') · {{ Toko::nama() }}</title>
-    <link rel="icon" href="{{ asset('favicon.ico') }}">
+    <link rel="icon" href="{{ \App\Support\Logo::faviconUrl() }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -56,7 +56,7 @@
            class="fixed inset-y-0 left-0 z-50 flex w-60 -translate-x-full flex-col border-r border-garis bg-white transition-transform lg:translate-x-0"
            aria-label="Menu {{ $admin ? 'admin' : 'pelanggan' }}">
         <a href="{{ $user->halamanAwal() }}" class="flex items-center gap-2.5 px-5 pb-4 pt-6">
-            <x-logo class="h-9 w-9"/>
+            <x-brand-logo class="h-9 w-9"/>
             <span class="leading-tight">
                 <span class="block text-[17px] font-semibold">{{ Toko::nama() }}</span>
                 <span class="block text-xs text-stone-400">{{ $admin ? 'Admin' : 'Akun pelanggan' }}</span>

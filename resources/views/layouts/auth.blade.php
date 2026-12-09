@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('judul', 'Masuk') · {{ Toko::nama() }}</title>
-    <link rel="icon" href="{{ asset('favicon.ico') }}">
+    <link rel="icon" href="{{ \App\Support\Logo::faviconUrl() }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -17,7 +17,7 @@
         <main class="flex flex-col px-5 py-6 sm:px-10 lg:px-28 lg:py-10">
             <header class="flex items-center justify-between">
                 <a href="{{ route('landing') }}" class="flex items-center gap-2.5">
-                    <x-logo class="h-10 w-10"/>
+                    <x-brand-logo class="h-10 w-10"/>
                     <span class="text-lg font-semibold">{{ Toko::nama() }}</span>
                 </a>
                 <a href="{{ route('landing') }}" class="flex items-center gap-2 text-sm font-medium text-stone-600 hover:text-ink" aria-label="Kembali ke beranda">

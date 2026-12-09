@@ -27,6 +27,12 @@ class Reservation extends Model
         self::DIBATALKAN => 'Dibatalkan',
     ];
 
+    public const LABEL_SUMBER = [
+        'online' => 'Online',
+        'datang_langsung' => 'Datang Langsung',
+        'telepon' => 'Telepon',
+    ];
+
     public const LABEL_METODE = [
         'qris' => 'QRIS',
         'transfer_bank' => 'Transfer bank',
@@ -154,7 +160,12 @@ class Reservation extends Model
 
     public function isManual(): bool
     {
-        return $this->sumber === 'manual';
+        return $this->sumber !== 'online';
+    }
+
+    public function labelSumber(): string
+    {
+        return self::LABEL_SUMBER[$this->sumber] ?? $this->sumber;
     }
 
     public function labelStatus(): string
@@ -234,6 +245,18 @@ class Reservation extends Model
         return $this->batas_bayar_at ? max(0, $this->batas_bayar_at->getTimestamp() - now()->getTimestamp()) : 0;
     }
 
+    /** Persen DP bila pelanggan memilih opsi DP: nilai tersimpan, atau DP efektif paket bila sebelumnya memilih lunas. */
+    public function persenDpOpsi(): int
+    {
+        return $this->opsi_bayar === 'dp' ? (int) $this->dp_persen : (int) ($this->service?->dpPersenEfektif() ?? 0);
+    }
+
+    /** Pelanggan boleh beralih DP ↔ Lunas 100% selama masih menunggu pembayaran dan paketnya memakai DP. */
+    public function bisaUbahOpsiBayar(): bool
+    {
+        return $this->status === self::MENUNGGU_PEMBAYARAN && $this->persenDpOpsi() > 0 && $this->persenDpOpsi() < 100;
+    }
+
     public function bisaUploadBukti(): bool
     {
         return in_array($this->status, [self::MENUNGGU_PEMBAYARAN, self::MENUNGGU_VERIFIKASI], true) && $this->nominal_dp > 0;
@@ -287,7 +310,7 @@ class Reservation extends Model
     {
         $fmt = fn (?Carbon $t, string $f = 'j M Y, H.i') => $t?->locale('id')->translatedFormat($f);
         $metode = self::LABEL_METODE[$this->metode_bayar] ?? null;
-        $langkah = [['judul' => $this->isManual() ? 'Reservasi dibuat admin' . ($this->kanal_manual === 'telepon' ? ' (telepon)' : '') : 'Reservasi dibuat', 'ket' => $fmt($this->created_at), 'state' => 'done']];
+        $langkah = [['judul' => $this->isManual() ? 'Reservasi dibuat admin (' . mb_strtolower($this->labelSumber()) . ')' : 'Reservasi dibuat', 'ket' => $fmt($this->created_at), 'state' => 'done']];
 
         if ($this->status === self::DIBATALKAN) {
             if ($this->bukti_uploaded_at || $this->dp_dibayar_at) {

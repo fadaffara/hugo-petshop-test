@@ -360,6 +360,7 @@
             <dl class="mt-3 space-y-2.5 text-sm">
                 <div class="flex justify-between gap-3"><dt class="text-stone-500">Layanan</dt><dd class="text-right font-semibold" x-text="layanan === 'pet_hotel' ? 'Pet Hotel' : 'Grooming'"></dd></div>
                 <div class="flex justify-between gap-3"><dt class="text-stone-500">Anabul</dt><dd class="text-right font-semibold" x-text="pet ? pet.nama + (pet.ras ? ' · ' + pet.ras : '') : '—'"></dd></div>
+                <div x-show="tarifDasar" class="flex justify-between gap-3"><dt class="text-stone-500">Tarif dasar</dt><dd class="text-right font-semibold" x-text="tarifDasar"></dd></div>
                 <div class="flex justify-between gap-3"><dt class="text-stone-500">Paket</dt><dd class="text-right font-semibold" x-text="langkah > 1 ? labelPaket : '—'"></dd></div>
                 <div class="flex justify-between gap-3"><dt class="text-stone-500" x-text="layanan === 'pet_hotel' ? 'Menginap' : 'Jadwal'"></dt><dd class="text-right font-semibold" x-text="ringkasJadwal"></dd></div>
             </dl>

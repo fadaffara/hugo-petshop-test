@@ -16,8 +16,8 @@ return new class extends Migration
         Schema::create('reservations', function (Blueprint $table) {
             $table->id();
             $table->foreignId('service_id')->constrained('services')->restrictOnDelete();
-            $table->enum('sumber', ['online', 'manual'])->default('online');
-            $table->enum('kanal_manual', ['datang', 'telepon'])->nullable();
+            // online = lewat website; datang_langsung / telepon = dicatat admin
+            $table->enum('sumber', ['online', 'datang_langsung', 'telepon'])->default('online');
 
             // Pemilik
             $table->string('nama_pemilik', 100);

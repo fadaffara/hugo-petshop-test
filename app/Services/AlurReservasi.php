@@ -85,7 +85,6 @@ class AlurReservasi
                     'pet_id' => $data['pet_id'] ?? null,
                     'service_id' => $service->id,
                     'sumber' => $data['sumber'] ?? 'online',
-                    'kanal_manual' => $data['kanal_manual'] ?? null,
                     'nama_pemilik' => $data['nama_pemilik'],
                     'no_hp_pemilik' => $data['no_hp_pemilik'],
                     'email_pemilik' => $data['email_pemilik'] ?? null,
@@ -138,10 +137,17 @@ class AlurReservasi
         });
     }
 
-    public function unggahBukti(Reservation $r, UploadedFile $file, string $metode): void
+    /** $opsiBayar ('dp'|'lunas'): pilihan pelanggan di detail reservasi; nominal_dp & sisa dihitung ulang dari total. */
+    public function unggahBukti(Reservation $r, UploadedFile $file, string $metode, ?string $opsiBayar = null): void
     {
         if (! $r->bisaUploadBukti()) {
             throw ValidationException::withMessages(['bukti' => 'Bukti tidak bisa diunggah untuk reservasi ini.']);
+        }
+
+        if ($opsiBayar && $opsiBayar !== $r->opsi_bayar && $r->bisaUbahOpsiBayar()) {
+            $persen = $opsiBayar === 'lunas' ? 100 : $r->persenDpOpsi();
+            $dp = Tarif::dp((int) $r->total_biaya, $persen);
+            $r->fill(['opsi_bayar' => $opsiBayar, 'dp_persen' => $persen, 'nominal_dp' => $dp, 'sisa_bayar' => (int) $r->total_biaya - $dp]);
         }
 
         $lama = $r->bukti_path;

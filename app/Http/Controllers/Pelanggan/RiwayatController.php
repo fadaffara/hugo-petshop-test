@@ -61,13 +61,14 @@ class RiwayatController extends Controller
         $data = $request->validate([
             'bukti' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
             'metode_bayar' => ['required', Rule::in(['qris', 'transfer_bank'])],
-        ], PesanValidasi::id(), ['bukti' => 'Bukti bayar', 'metode_bayar' => 'Metode bayar']);
+            'opsi_bayar' => ['nullable', Rule::in(['dp', 'lunas'])],
+        ], PesanValidasi::id(), ['bukti' => 'Bukti bayar', 'metode_bayar' => 'Metode bayar', 'opsi_bayar' => 'Opsi bayar']);
 
         if (! $reservation->bisaUploadBukti()) {
             return back()->with('galat', 'Reservasi ini sudah tidak menerima bukti bayar.');
         }
 
-        $alur->unggahBukti($reservation, $request->file('bukti'), $data['metode_bayar']);
+        $alur->unggahBukti($reservation, $request->file('bukti'), $data['metode_bayar'], $data['opsi_bayar'] ?? null);
 
         return back()->with('sukses', 'Bukti bayar terkirim. Status: Menunggu Verifikasi.');
     }
